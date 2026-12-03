@@ -20,11 +20,13 @@ Résultat du test d'exploration (photo réelle, schéma du tube) : extraction de
 supprimées, noir/rouge séparés) ; droites bien détectées ; ellipses et arcs mal détectés ; le texte manuscrit crée de
 fausses formes -> il faut masquer les zones de texte avant d'ajuster les formes.
 
-- [ ] **T3 — Mesures de qualité (pures, testées)**
+- [x] **T3 — Mesures de qualité (pures, testées)** (fait, commit 4ebf4b2 ; 14 tests)
   - Critères : `findTextCollisions(boxes)` (chevauchements de libellés) ; `coverageScore(inkMask, svgRaster)`
     (fidélité : part de l'encre d'origine retrouvée + part de traits SVG sans encre en face) ; tests unitaires.
   - Dépendances : aucune. Fichiers : `src/quality.js`, `tests/quality.test.js`. Taille : S.
-- [ ] **T4 — Détecter et découper les schémas + libellés positionnés**
+- [x] **T4 — Détecter et découper les schémas + libellés positionnés** (fait ; 14 tests unitaires + 7 contrôles e2e avec API simulée ;
+  À VALIDER avec la vraie API : Gemini renvoie-t-il des `box_2d` justes et des libellés séparés avec le prompt actuel ?
+  La bascule « Redessiné » est désactivée jusqu'à T6.)
   - Critères : la requête de transcription renvoie, pour chaque schéma, `box_2d` (0-1000, ordre ymin,xmin,ymax,xmax)
     et la liste de ses libellés (texte + `box_2d`) ; le schéma est découpé dans la photo avec une marge ; chaque schéma
     s'affiche avec bascule « Original / Redessiné » (l'original est toujours disponible) ; boîte invalide -> pas de découpe.

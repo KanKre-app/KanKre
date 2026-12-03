@@ -34,6 +34,14 @@ graph LR
 | A | B |
 |---|---|
 | 1 | 2 |
+
+\`\`\`figure
+{"box_2d":[100,200,500,800],"caption":"Tube <img src=x onerror=alert(1)>","labels":[{"text":"burned gas","box_2d":[150,500,250,700]},{"text":"flame front","box_2d":[600,100,700,300]}]}
+\`\`\`
+
+\`\`\`figure
+{"box_2d":[5,5,1,1],"caption":"Sans position valide"}
+\`\`\`
 `;
 
 // reconstruit avant de tester, pour ne jamais tester un build périmé
@@ -152,6 +160,29 @@ try {
   check(!r.script && r.xss === null, "aucun script exécuté depuis le SVG hostile");
   console.log("     statut :", r.status);
   await page.screenshot({ path: path.join(OUT, "3-result.png"), fullPage: true });
+
+  // 3b. T4 : schémas découpés dans la photo
+  const { boxToPixels } = await import("../../src/figures.js");
+  const pageDims = await page.$eval("#result-img", i => ({ w: i.naturalWidth, h: i.naturalHeight }));
+  const want = boxToPixels([100, 200, 500, 800], pageDims.w, pageDims.h);
+  await page.waitForSelector("#tab-note figure.figure img.fig-img", { timeout: 20000 });
+  const figs = await page.$$eval("#tab-note figure.figure", fs => fs.map(f => ({
+    img: f.querySelector("img.fig-img") ? { w: f.querySelector("img.fig-img").naturalWidth, h: f.querySelector("img.fig-img").naturalHeight } : null,
+    caption: f.querySelector("figcaption")?.textContent ?? null,
+    labels: f.querySelector(".fig-labels summary")?.textContent ?? null,
+    buttons: [...f.querySelectorAll(".fig-bar button")].map(b => ({ text: b.textContent, disabled: b.disabled })),
+    note: f.querySelector("p.msg")?.textContent ?? null,
+    injected: !!f.querySelector("img[onerror], [onerror]"),
+  })));
+  check(figs.length === 2, `T4 : 2 blocs schéma rendus (${figs.length})`);
+  check(figs[0].img && figs[0].img.w === want.w && figs[0].img.h === want.h,
+    `T4 : le schéma est découpé à la bonne taille (${figs[0].img?.w}x${figs[0].img?.h}, attendu ${want.w}x${want.h} sur une page ${pageDims.w}x${pageDims.h})`);
+  check(figs[0].img.w < pageDims.w && figs[0].img.h < pageDims.h, "T4 : le découpage est plus petit que la page entière");
+  check(figs[0].caption === "Tube <img src=x onerror=alert(1)>" && !figs[0].injected, "T4 : légende affichée comme texte, rien d'injecté");
+  check(figs[0].labels === "Libellés (2)", `T4 : libellés listés (${figs[0].labels})`);
+  check(figs[0].buttons.length === 2 && figs[0].buttons[1].disabled && /Redessiné/.test(figs[0].buttons[1].text), "T4 : bascule Original / Redessiné présente, Redessiné désactivé (pas encore disponible)");
+  check(figs[1].img === null && /non découpé/.test(figs[1].note ?? "") && figs[1].caption === "Sans position valide", "T4 : boîte invalide -> pas de découpe, légende conservée");
+  await page.screenshot({ path: path.join(OUT, "4-figures.png"), fullPage: true });
 
   // 4. onglet image
   await page.click('[data-tab="image"]');

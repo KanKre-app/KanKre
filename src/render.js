@@ -34,6 +34,11 @@ marked.use({
         // Le source reste dans <code> : un attribut data-* contenant "-->" serait supprimé par DOMPurify.
         return `<div class="diagram" data-kind="mermaid"><pre><code>${escapeHtml(text)}</code></pre></div>`;
       }
+      if (kind === "figure") {
+        // Données JSON dans un <pre> masqué (pas dans un attribut : DOMPurify supprime ceux qui contiennent "-->").
+        // figures.js les lit puis les remplace par le schéma découpé dans la photo.
+        return `<figure class="figure"><pre class="figure-data" hidden>${escapeHtml(text)}</pre></figure>`;
+      }
       if (kind === "svg") {
         return `<figure class="diagram svg-fig">${sanitize(text)}</figure>`;
       }

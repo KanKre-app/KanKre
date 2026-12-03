@@ -2,6 +2,7 @@ import "katex/dist/katex.min.css";
 import "./style.css";
 import { outputSize, isConvexQuad, warpPerspective } from "./warp.js";
 import { renderMarkdown, hydrateDiagrams } from "./render.js";
+import { hydrateFigures, revokeFigureUrls } from "./figures.js";
 import { cloudEngine, listModels, pickDefaultModel } from "./gemini.js";
 import { TRANSCRIPTION_PROMPT } from "./prompt.js";
 import { createSettings, requestPersistentStorage } from "./settings.js";
@@ -204,8 +205,10 @@ async function transcribe() {
 
 async function renderNote() {
   const box = $("tab-note");
+  revokeFigureUrls();
   box.innerHTML = renderMarkdown($("md").value);
   await hydrateDiagrams(box);
+  if (cropped) await hydrateFigures(box, cropped);
 }
 
 let renderTimer;

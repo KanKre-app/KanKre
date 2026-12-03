@@ -30,6 +30,14 @@ textarea#md { width:100%; min-height:60vh; font:13px/1.45 ui-monospace, Menlo, m
 .diagram { margin:1rem 0; text-align:center; }
 .diagram svg { max-width:100%; height:auto; }
 .diagram-error pre { text-align:left; }
+.figure { margin:1rem 0; text-align:center; }
+.fig-img { max-width:100%; height:auto; border:1px solid var(--line); border-radius:8px; background:#fff; }
+.fig-bar { display:flex; gap:.4rem; justify-content:center; margin:.5rem 0; }
+.fig-bar button { padding:.3rem .8rem; font-size:.85rem; }
+.fig-bar button.on { background:var(--fg); color:#fff; border-color:var(--fg); }
+.fig-bar button:disabled { opacity:.5; cursor:not-allowed; }
+.figure figcaption { font-style:italic; color:var(--muted); font-size:.9rem; }
+.fig-labels { text-align:left; font-size:.85rem; color:var(--muted); margin-top:.4rem; }
 .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; opacity:0; pointer-events:none; }
 dialog { border:1px solid var(--line); border-radius:14px; width:min(92vw, 28rem); }
 dialog label { display:block; margin:.7rem 0 .2rem; font-weight:600; }

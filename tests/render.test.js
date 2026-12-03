@@ -31,6 +31,18 @@ describe("renderMarkdown", () => {
     expect(html).not.toMatch(/<iframe/i);
   });
 
+  it("prépare un bloc figure : données JSON conservées (même avec '-->'), rien d'exécutable", () => {
+    const html = renderMarkdown('```figure\n{"box_2d":[1,2,300,400],"caption":"a --> b <img src=x onerror=alert(1)>"}\n```');
+    const box = document.createElement("div");
+    box.innerHTML = html;
+    const data = box.querySelector("figure.figure .figure-data");
+    expect(data).not.toBeNull();
+    expect(JSON.parse(data.textContent).caption).toContain("a --> b");
+    // le texte hostile reste du texte inerte (échappé) : aucun élément <img> ni attribut onerror réel
+    expect(box.querySelector("img")).toBeNull();
+    expect(box.querySelector("[onerror]")).toBeNull();
+  });
+
   it("prépare un bloc mermaid à hydrater, source échappée", () => {
     const html = renderMarkdown('```mermaid\ngraph TD; A["<b>x</b>"]-->B\n```');
     expect(html).toContain('data-kind="mermaid"');
