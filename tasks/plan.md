@@ -1,0 +1,57 @@
+# Plan d'implémentation — KanKre
+
+Spec source : `SPEC.md`. Tâches détaillées : `tasks/todo.md`.
+
+## État (fin de la tranche 1)
+Photo -> recadrage 4 coins -> transcription Gemini -> rendu (Markdown, KaTeX, Mermaid, SVG assaini). Texte et tableau OK
+sur iPhone. Retours utilisateur après essai iPhone :
+1. La clé API est ressaisie à la main trop souvent.
+2. Recadrage : il faut que toucher l'image sélectionne le coin le plus proche, déplaçable.
+3. Schémas illisibles : textes et flèches se superposent (exemple : `tests/TestIphone.jpg`, sortie `tests/Chapitre8Result.md`).
+
+## Diagnostic des schémas (constaté sur la sortie réelle)
+- Le modèle écrit tout le SVG en une seule passe, avec des coordonnées inventées « à l'aveugle » : deux libellés différents
+  (« Detonation » / « Deflagration ») reçoivent le même x et se superposent.
+- Il met du LaTeX (`$\uparrow$`) dans un `<text>` SVG, où il ne peut pas être rendu.
+- Aucun contrôle de lisibilité n'existe après génération.
+- Recherche : aucun modèle gratuit « croquis manuscrit -> schéma propre » n'a été trouvé. Les modèles de recherche
+  image->SVG (ex. InternSVG) visent des icônes et ne tournent pas sur un iPhone ; aucun benchmark sur croquis manuscrits
+  avec libellés. Les classements SVG trouvés mesurent la génération de SVG, pas la conversion de croquis.
+- Gemini sait renvoyer des boîtes de localisation `box_2d = [ymin, xmin, ymax, xmax]` normalisées 0-1000 (documentation
+  officielle). On peut donc s'appuyer sur des positions réelles plutôt que sur des positions inventées.
+
+## Décisions d'architecture
+- **Fallback garanti** : chaque schéma est découpé dans la photo et affiché à côté du schéma redessiné, avec un bouton
+  pour passer de l'un à l'autre. L'utilisateur n'est jamais bloqué par un schéma raté.
+- **Vectorisation fidèle plutôt que redessin par IA** (décision utilisateur, inspirée du lissage de formes d'une
+  tablette graphique) : les formes viennent de la photo (extraction de l'encre, traits ajustés en droites/arcs/ellipses),
+  les libellés sont replacés à leur position d'origine fournie par Gemini. Local, gratuit, hors quota. Le redessin par IA
+  (coordonnées inventées) est abandonné. Test d'exploration sur photo réelle : encre et droites OK ; arcs/ellipses et
+  séparation du texte à construire.
+- **Mesure objective** : fonctions pures pour les chevauchements de libellés et la fidélité au dessin d'origine ;
+  utilisées en test (TDD) et comme critère de décision.
+- Pas de modèle « réflexion » ni de réglages non vérifiés dans le code : à tester d'abord via l'interface.
+- Hébergement GitHub Pages dès que possible : origine stable + HTTPS. Sans cela, l'adresse change (IP/port du serveur de
+  dev) et iOS efface les données des sites non installés après ~7 jours d'inactivité (à confirmer sur l'appareil).
+
+## Phases
+- **A — Corrections demandées** (T1, T2).
+- **B — Schémas lisibles** (T3 à T7), avec mesure avant/après.
+- **C — Produit** : stockage + arborescence, hors ligne/PWA, déploiement, recherche, export, moteur Local, détection auto des bords.
+
+## Risques
+| Risque | Impact | Mitigation |
+|---|---|---|
+| Les schémas restent imparfaits même par figure | Élevé | Fallback image toujours disponible (T4) ; mesure objective (T3) pour décider |
+| Une requête par schéma consomme le quota gratuit | Moyen | Compter les requêtes, afficher l'usage, option « redessiner » à la demande plutôt qu'automatique |
+| Boîtes de localisation imprécises sur du manuscrit | Moyen | Marge autour du recadrage ; ajustement manuel possible ; test sur la page de référence |
+| iOS purge le stockage / perd la clé | Élevé | Demande de stockage persistant, installation sur l'écran d'accueil, export ZIP |
+
+## Décisions utilisateur
+- Compte GitHub dédié : **KanKre-app** (à créer par l'utilisateur) pour GitHub Pages.
+- Traitement des schémas : automatique pour chaque schéma détecté sur chaque page (possible car la vectorisation est locale).
+- Schémas : lissage de formes fidèle à la photo, pas de redessin par IA.
+
+## Questions ouvertes
+- Seuil de fidélité acceptable pour T5 (à fixer avec l'utilisateur sur la page de référence).
+- OpenCV.js (lourd, complet) ou code JavaScript pur (léger, à écrire) pour le port (décision après T5).

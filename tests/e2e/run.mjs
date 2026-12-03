@@ -1,0 +1,186 @@
+// Test bout en bout : vraie app (build servi par vite preview), vraie photo, API Gemini simulée.
+// Usage : node tests/e2e/run.mjs   (nécessite `npm run build` et Chrome)
+import puppeteer from "puppeteer-core";
+import { spawn } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import path from "node:path";
+
+const CHROME = process.env.CHROME_PATH || "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe";
+const PHOTO = path.resolve("tests/Chapter 8 Premixed Lamina._page-0001.jpg");
+const OUT = path.resolve("tests/e2e/out");
+mkdirSync(OUT, { recursive: true });
+const PORT = 4173;
+
+const FAKE_MD = `# Chapter 8: Premixed Laminar Flames
+
+Soit $E = mc^2$ et le flux :
+
+$$\\frac{\\partial T}{\\partial t} = \\alpha \\nabla^2 T$$
+
+\`\`\`mermaid
+graph LR
+  A[Preheat zone] --> B[Reaction zone] --> C[Post flame zone]
+\`\`\`
+
+\`\`\`svg
+<svg viewBox="0 0 200 80" xmlns="http://www.w3.org/2000/svg" onload="window.__xss=1">
+  <script>window.__xss=2</script>
+  <rect x="10" y="10" width="180" height="60" fill="none" stroke="black"/>
+  <line x1="100" y1="10" x2="100" y2="70" stroke="#d33"/>
+  <text x="40" y="45">Unburned</text><text x="120" y="45">burned</text>
+</svg>
+\`\`\`
+
+| A | B |
+|---|---|
+| 1 | 2 |
+`;
+
+// reconstruit avant de tester, pour ne jamais tester un build périmé
+await new Promise((res, rej) => spawn(process.execPath, ["node_modules/vite/bin/vite.js", "build"], { stdio: "ignore" }).on("exit", c => (c === 0 ? res() : rej(new Error("build en échec")))));
+
+const FAKE = process.env.NO_HOSTILE ? FAKE_MD.replace(' onload="window.__xss=1"', "") : FAKE_MD;
+
+const server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "preview", "--host", "127.0.0.1", "--port", String(PORT), "--strictPort"], { stdio: "pipe" });
+await new Promise((res, rej) => {
+  server.stdout.on("data", d => String(d).includes(String(PORT)) && res());
+  server.on("exit", c => rej(new Error("vite preview a quitté : " + c)));
+  setTimeout(() => rej(new Error("vite preview trop long")), 20000);
+});
+
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ["--no-sandbox", "--disable-web-security"] }); // CORS réel déjà validé à la main avec une vraie clé ; ici on teste le rendu avec une API simulée
+const failures = [];
+const check = (ok, label) => { console.log((ok ? "OK   " : "ECHEC") + " " + label); if (!ok) failures.push(label); };
+
+try {
+  const page = await browser.newPage();
+  await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const problems = [];
+  page.on("console", async m => {
+    if (!["error", "warning"].includes(m.type())) return;
+    const args = await Promise.all(m.args().map(a => a.evaluate(v => (v instanceof Error ? v.stack : String(v))).catch(() => "")));
+    problems.push(args.join(" ") || m.text());
+  });
+  page.on("pageerror", e => problems.push("pageerror: " + e.message));
+
+  // espion : note tout élément inséré dans la page avec un attribut on* (gestionnaire d'événement en ligne)
+  await page.evaluateOnNewDocument(() => {
+    window.__inlineHandlers = [];
+    new MutationObserver(muts => muts.forEach(m => m.addedNodes.forEach(n => {
+      if (n.nodeType !== 1) return;
+      [n, ...n.querySelectorAll("*")].forEach(el => [...el.attributes].filter(a => /^on/i.test(a.name)).forEach(a => window.__inlineHandlers.push(`<${el.tagName.toLowerCase()} ${a.name}="${a.value.slice(0, 60)}">`)));
+    }))).observe(document, { childList: true, subtree: true });
+  });
+  let apiHits = 0, lastBody = "";
+  await page.setRequestInterception(true);
+  page.on("request", req => {
+    if (req.url().includes("generativelanguage.googleapis.com")) {
+      apiHits++; lastBody = req.postData() || "";
+      return req.respond({
+        status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+        body: JSON.stringify({ candidates: [{ content: { parts: [{ text: FAKE }] }, finishReason: "STOP" }], usageMetadata: { promptTokenCount: 1234, candidatesTokenCount: 567 } }),
+      });
+    }
+    req.continue();
+  });
+
+  // clé factice posée seulement si rien n'est enregistré (pour pouvoir tester la persistance après rechargement)
+  await page.evaluateOnNewDocument(() => { if (!localStorage.getItem("kankre.settings")) localStorage.setItem("kankre.settings", JSON.stringify({ engine: "cloud", apiKey: "FAKE", model: "fake-model" })); });
+  await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: "networkidle0" });
+
+  // 1. import de la vraie photo (17 Mo, 7314x10082)
+  const t0 = Date.now();
+  await (await page.$("#file")).uploadFile(PHOTO);
+  await page.waitForSelector("#screen-crop:not([hidden])", { timeout: 60000 });
+  console.log(`     photo chargée et affichée en ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  const dims = await page.evaluate(() => { const c = document.getElementById("crop-canvas"); return { w: c.width, h: c.height }; });
+  check(dims.w > 100 && dims.h > 100, `écran de recadrage affiché (canvas ${dims.w}x${dims.h})`);
+  await page.screenshot({ path: path.join(OUT, "1-crop.png") });
+
+  // 2. glisser le coin haut-gauche vers l'intérieur, puis valider
+  const box = await (await page.$("#crop-canvas")).boundingBox();
+  const PAD = 22, iw = box.width - 2 * PAD, ih = box.height - 2 * PAD; // image affichée = canvas moins la marge
+  const readCorners = () => page.$eval("#crop-canvas", c => JSON.parse(c.dataset.corners));
+  const c0 = await readCorners();
+  const workW = (c0[1].x - c0[0].x) / 0.94, scale = iw / workW; // pixels écran par pixel de travail
+  // T2 : appui LOIN de tout coin (au tiers de l'image, côté haut-gauche) puis glissement de +60,+80 px écran
+  const tap = { x: box.x + PAD + iw * 0.33, y: box.y + PAD + ih * 0.30 };
+  await page.mouse.move(tap.x, tap.y);
+  await page.mouse.down();
+  await page.mouse.move(tap.x + 60, tap.y + 80, { steps: 6 });
+  await page.mouse.up();
+  const c1 = await readCorners();
+  check(Math.abs((c1[0].x - c0[0].x) * scale - 60) < 2 && Math.abs((c1[0].y - c0[0].y) * scale - 80) < 2,
+    `T2 : un appui loin des coins déplace le coin le plus proche du même déplacement (${((c1[0].x - c0[0].x) * scale).toFixed(1)}, ${((c1[0].y - c0[0].y) * scale).toFixed(1)} px écran)`);
+  check([1, 2, 3].every(i => c1[i].x === c0[i].x && c1[i].y === c0[i].y), "T2 : les trois autres coins n'ont pas bougé");
+  await page.screenshot({ path: path.join(OUT, "2-crop-dragged.png") });
+  await page.click("#crop-ok");
+  await page.waitForSelector("#screen-result:not([hidden])", { timeout: 60000 });
+  try {
+    await page.waitForFunction(() => document.querySelector("#tab-note .katex") && document.querySelector('#tab-note .diagram[data-kind="mermaid"] svg'), { timeout: 20000 });
+  } catch (e) {
+    const dbg = await page.evaluate(() => ({ status: document.getElementById("result-msg").textContent, html: [...document.querySelectorAll("#tab-note .diagram")].map(d => d.outerHTML.slice(0, 700)) }));
+    console.log("DIAGNOSTIC rendu :", dbg, "\nConsole :", problems);
+    await page.screenshot({ path: path.join(OUT, "fail.png"), fullPage: true });
+    throw e;
+  }
+
+  // 3. vérifications du rendu
+  check(apiHits === 1, "un seul appel API envoyé");
+  const sent = JSON.parse(lastBody).contents[0].parts[1].inline_data;
+  check(sent.mime_type === "image/jpeg" && sent.data.length > 50_000, `image envoyée en JPEG (${(sent.data.length * 0.75 / 1024).toFixed(0)} Ko)`);
+  const r = await page.evaluate(() => ({
+    katex: document.querySelectorAll("#tab-note .katex").length,
+    mermaid: !!document.querySelector('#tab-note .diagram[data-kind="mermaid"] svg'),
+    svgFig: !!document.querySelector("#tab-note figure.svg-fig svg text"),
+    table: !!document.querySelector("#tab-note table"),
+    script: !!document.querySelector("#tab-note script"),
+    xss: window.__xss ?? null,
+    status: document.getElementById("result-msg").textContent,
+  }));
+  check(r.katex >= 2, `formules LaTeX rendues (${r.katex})`);
+  check(r.mermaid, "schéma Mermaid rendu en SVG");
+  const mm = await page.evaluate(() => {
+    const svg = document.querySelector('#tab-note .diagram[data-kind="mermaid"] svg');
+    const rect = svg.querySelector("rect, path.label-container, .node rect");
+    return { text: svg.textContent, fill: rect ? getComputedStyle(rect).fill : null, w: svg.getBoundingClientRect().width };
+  });
+  check(/Preheat zone/.test(mm.text) && /Reaction zone/.test(mm.text) && /Post flame zone/.test(mm.text), "schéma Mermaid : les 3 libellés sont présents");
+  check(mm.fill && mm.fill !== "rgb(0, 0, 0)", `schéma Mermaid : formes colorées, pas noires (fill=${mm.fill})`);
+  check(r.svgFig, "schéma SVG du modèle affiché avec ses textes");
+  check(r.table, "tableau rendu");
+  check(!r.script && r.xss === null, "aucun script exécuté depuis le SVG hostile");
+  console.log("     statut :", r.status);
+  await page.screenshot({ path: path.join(OUT, "3-result.png"), fullPage: true });
+
+  // 4. onglet image
+  await page.click('[data-tab="image"]');
+  const imgOk = await page.evaluate(() => { const i = document.getElementById("result-img"); return i.complete && i.naturalWidth > 500; });
+  check(imgOk, "onglet Image : page recadrée disponible");
+
+  // T1 : la clé saisie est enregistrée tout de suite et survit à un rechargement
+  await page.click("#btn-settings");
+  await page.$eval("#set-key", el => { el.value = ""; });
+  await page.type("#set-key", "AIza-persist-test");
+  const keyMsg = await page.$eval("#set-msg", el => el.textContent);
+  check(/Clé enregistrée/.test(keyMsg), `T1 : message de confirmation affiché ("${keyMsg.slice(0, 40)}…")`);
+  await page.reload({ waitUntil: "networkidle0" });
+  const savedKey = await page.evaluate(() => JSON.parse(localStorage.getItem("kankre.settings")).apiKey);
+  check(savedKey === "AIza-persist-test", "T1 : la clé est retrouvée après rechargement");
+  await page.click("#btn-settings");
+  check(await page.$eval("#set-key", el => el.value) === "AIza-persist-test", "T1 : le champ est pré-rempli à la réouverture des réglages");
+
+  const handlers = await page.evaluate(() => window.__inlineHandlers);
+  check(handlers.length === 0, "aucun gestionnaire d'événement en ligne inséré dans la page" + (handlers.length ? " : " + handlers.join(" | ") : ""));
+  // Le message "inline event handler" est attendu avec le SVG piégé : la CSP bloque l'onload pendant que DOMPurify
+  // lit le SVG dans un document inerte (le contrôle ci-dessus prouve que rien n'atteint la page). Toute autre violation échoue.
+  const csp = problems.filter(p => /content security policy|refused to/i.test(p) && !(/inline event handler/i.test(p) && !process.env.NO_HOSTILE));
+  check(csp.length === 0, "aucune violation de Content-Security-Policy" + (csp.length ? " : " + csp[0] : ""));
+  const other = problems.filter(p => !/content security policy|refused to/i.test(p));
+  if (other.length) console.log("     autres messages console :", other.slice(0, 5));
+} finally {
+  await browser.close();
+  server.kill();
+}
+console.log(failures.length ? `\n${failures.length} échec(s)` : "\nTout est OK");
+process.exit(failures.length ? 1 : 0);

@@ -1,0 +1,20 @@
+# Le dépôt sera PUBLIC (GitHub Pages) : il ne doit contenir que du code, jamais de données personnelles.
+node_modules/
+dist/
+
+# Photos de cours et résultats de tests (contenu personnel)
+tests/*.jpg
+tests/*.jpeg
+tests/*.png
+tests/*.heic
+tests/e2e/out/
+
+# Clés et secrets
+.env
+.env.*
+*.key
+desktop.ini
+
+# Transcriptions de cours (contenu personnel)
+tests/*.md
+tests/fixtures-perso/
