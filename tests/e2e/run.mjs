@@ -181,6 +181,26 @@ try {
   const want = boxToPixels([100, 100, 700, 800], pageDims.w, pageDims.h);
   const boxOnly = boxToPixels([100, 200, 500, 800], pageDims.w, pageDims.h);
   await page.waitForSelector("#tab-note figure.figure img.fig-img", { timeout: 20000 });
+  // T6 : le redessin se lance seul pour chaque schéma découpé ; on attend qu'il soit prêt (ou en échec)
+  await page.waitForFunction(() => {
+    const b = document.querySelector("#tab-note figure.figure .fig-bar button:nth-child(2)");
+    return b && !/en cours/.test(b.textContent);
+  }, { timeout: 60000 });
+  const redo = await page.evaluate(async () => {
+    const f = document.querySelector("#tab-note figure.figure"), img = f.querySelector("img.fig-img");
+    const [bo, br] = f.querySelectorAll(".fig-bar button");
+    const res = { text: br.textContent, enabled: !br.disabled, on: br.classList.contains("on"), src: img.src, w: img.naturalWidth };
+    const redoSrc = img.src;
+    bo.click(); await new Promise(r => setTimeout(r, 200));
+    res.backToOriginal = img.src !== redoSrc && bo.classList.contains("on");
+    br.click(); await new Promise(r => setTimeout(r, 200));
+    res.backToRedo = img.src === redoSrc && br.classList.contains("on");
+    bo.click(); await new Promise(r => setTimeout(r, 300)); // les contrôles T4 ci-dessous mesurent le découpage d'origine
+    return res;
+  });
+  check(redo.text === "Redessiné" && redo.enabled && redo.on, `T6 : le redessin automatique est prêt et affiché (bouton « ${redo.text} »)`);
+  check(redo.w > 0 && redo.src.startsWith("blob:"), `T6 : l'image redessinée est un SVG chargé (${redo.w} px de large)`);
+  check(redo.backToOriginal && redo.backToRedo, "T6 : la bascule Original / Redessiné fonctionne dans les deux sens");
   const figs = await page.$$eval("#tab-note figure.figure", fs => fs.map(f => ({
     img: f.querySelector("img.fig-img") ? { w: f.querySelector("img.fig-img").naturalWidth, h: f.querySelector("img.fig-img").naturalHeight } : null,
     caption: f.querySelector("figcaption")?.textContent ?? null,
@@ -200,7 +220,7 @@ try {
   check(figs[0].img.w < pageDims.w && figs[0].img.h < pageDims.h, "T4 : le découpage est plus petit que la page entière");
   check(figs[0].caption === "Tube <img src=x onerror=alert(1)>" && !figs[0].injected, "T4 : légende affichée comme texte, rien d'injecté");
   check(figs[0].labels === "Libellés (3)", `T4 : 3 libellés listés = 2 d'origine + 1 fusionné (${figs[0].labels})`);
-  check(figs[0].buttons.length === 2 && figs[0].buttons[1].disabled && /Redessiné/.test(figs[0].buttons[1].text), "T4 : bascule Original / Redessiné présente, Redessiné désactivé (pas encore disponible)");
+  check(figs[0].buttons.length === 2 && /Redessiné/.test(figs[0].buttons[1].text), "T4 : bascule Original / Redessiné présente");
   check(figs[1].img === null && /non découpé/.test(figs[1].note ?? "") && figs[1].caption === "Sans position valide", "T4 : boîte invalide -> pas de découpe, légende conservée");
   await page.screenshot({ path: path.join(OUT, "4-figures.png"), fullPage: true });
 

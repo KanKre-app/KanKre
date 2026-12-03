@@ -8,6 +8,7 @@
 //   label: ymin xmin ymax xmax | math | T_{high}
 import katex from "katex";
 import { sanitize } from "./render.js";
+import { redrawFigure } from "./redraw.js";
 
 const SCALE = 1000, OVERSHOOT = 50; // le modèle déborde parfois de quelques unités
 const MAX_LABELS = 200, MAX_TEXT = 300;
@@ -160,7 +161,7 @@ function labelItem(l) {
 
 /**
  * Remplace chaque bloc <figure class="figure"> par : le schéma découpé dans la photo (dessin + libellés), une bascule
- * Original / Redessiné (le redessin viendra plus tard : bouton désactivé), la légende et la liste des libellés.
+ * Original / Redessiné (redessin automatique en arrière-plan, affiché dès qu'il est prêt), la légende et la liste des libellés.
  * Tout est construit par DOM : aucun texte du modèle n'est interprété comme du HTML.
  * Renvoie { unreadable } : nombre de blocs que le modèle n'a pas écrits au bon format.
  */
@@ -187,11 +188,26 @@ export async function hydrateFigures(root, pageBlob) {
     const rect = bmp && bounds ? boxToPixels(bounds, bmp.width, bmp.height) : null;
     if (rect) {
       const img = el("img", { alt: data.caption || "Schéma de la page", className: "fig-img" });
-      img.src = await cropToUrl(bmp, rect);
-      fig.append(img, el("div", { className: "fig-bar" }, [
-        el("button", { type: "button", className: "on", textContent: "Original" }),
-        el("button", { type: "button", disabled: true, title: "Pas encore disponible", textContent: "Redessiné (bientôt)" }),
-      ]));
+      const originalUrl = await cropToUrl(bmp, rect);
+      img.src = originalUrl;
+      const bOrig = el("button", { type: "button", className: "on", textContent: "Original" });
+      const bRedo = el("button", { type: "button", disabled: true, title: "Analyse du dessin en cours", textContent: "Redessin en cours…" });
+      fig.append(img, el("div", { className: "fig-bar" }, [bOrig, bRedo]));
+      let redoUrl = null;
+      const show = redo => {
+        img.src = redo ? redoUrl : originalUrl;
+        bOrig.classList.toggle("on", !redo);
+        bRedo.classList.toggle("on", redo);
+      };
+      bOrig.addEventListener("click", () => show(false));
+      bRedo.addEventListener("click", () => show(true));
+      // Redessin automatique de chaque schéma (local, gratuit) ; en cas d'échec l'original reste affiché.
+      redrawFigure(bmp, rect, data.labels).then(svg => {
+        const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+        urls.push(url); redoUrl = url;
+        bRedo.disabled = false; bRedo.title = ""; bRedo.textContent = "Redessiné";
+        show(true);
+      }).catch(() => { bRedo.title = "Le redessin a échoué : l'original est conservé"; bRedo.textContent = "Redessin indisponible"; });
     } else {
       fig.append(el("p", { className: "msg", textContent: "Position du schéma non fournie : schéma non découpé." }));
     }

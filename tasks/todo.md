@@ -37,7 +37,26 @@ fausses formes -> il faut masquer les zones de texte avant d'ajuster les formes.
     s'affiche avec bascule « Original / Redessiné » (l'original est toujours disponible) ; boîte invalide -> pas de découpe.
   - Vérification : test unitaire de la conversion box_2d -> pixels (ordre, bornes, marge) ; e2e avec réponse simulée.
   - Dépendances : aucune. Fichiers : `src/figures.js`, `src/gemini.js`, `src/prompt.js`, `src/render.js`, `src/main.js`. Taille : M.
-- [ ] **T5 — Prototype du vectoriseur (Python/OpenCV, hors application)** — porte de décision
+- [~] **T5 — Prototype du vectoriseur (Python/OpenCV, hors application)** — porte de décision
+  - Résultat prototype : F1 0,99 sur les 2 schémas (rappel 0,985–0,990, précision 0,988–0,998, tolérance 3 px),
+    0 collision de libellés, identique avec boîtes de libellés décalées de ±16 % ; reste : jugement visuel utilisateur.
+  - Retour utilisateur (v1 refusée) : pointillés cassés/non rouges, doubles flèches fausses, jonctions du tube ouvertes,
+    police variable -> catalogue de formes ajustables (v2 dans le dossier temporaire : t5_vec2.py). Police : une seule taille, pas de style.
+  - État v2 : pointillés (chaînes + stroke-dasharray + couleur), têtes de flèche par analyse de l'encre, jonctions fermées,
+    tube parallèle. Reste : pointillés fig1 perdus, flèche courbe « close » sans tête, fausses têtes sur arcs, croix « x », zigzag rouge fig2.
+  - v2.1 : têtes de flèche par ajustement de gabarit (pointe, angles, longueurs) sur l'encre + vérification de l'encre expliquée ;
+    pointillés plus sensibles. Bon sur la plupart des doubles flèches, mais réglage fragile (seuil trop strict = têtes perdues,
+    trop souple = fausses têtes). Décision à prendre avec l'utilisateur : poursuivre les règles, ou approche hybride.
+  - Décision utilisateur : continuer jusqu'au dessin parfait + chercher l'état de l'art.
+  - v3 (état de l'art : points clés de flèches à la Arrow R-CNN + gabarit ajusté ; jonctions) : Gemini fournira les extrémités des flèches
+    (et lesquelles ont une tête), le gabarit de pointe est ajusté sur l'encre autour. 9/9 et 3/3 têtes correctes, y compris avec
+    points clés décalés de ±10 px (1 tête perdue sur 12). Croix « x » = libellé. Pointillés : chaînage + ajustement de courbe (RANSAC).
+    Reste : miettes près des jonctions (triangle fig1, crochet rouge fig2), pointillé fig2 x=735 incomplet, tête perdue si point clé trop décalé,
+    prompt Gemini à étendre (arrows: extrémités + tête) en T6.
+  - Technique « repasser sur le dessin » (t5_trace.py, proposée par l'utilisateur) : encre du dessin sans fond/quadrillage/texte,
+    classée par couleur de trait (noir/rouge/bleu/vert, couleur = pixels les plus foncés de la couche), contours lissés (x3 + flou + seuil)
+    en chemins SVG sur fond blanc, libellés replacés en texte. Aucune règle par forme : fidèle à tout schéma. Robuste aux boîtes de libellés
+    imprécises (effacement par amas dont ≥55 % est dans la boîte). À valider par l'utilisateur ; remplace la reconnaissance de formes si accepté.
   - Étapes : extraction de l'encre (normaliser l'éclairage, seuil, rouge par teinte) ; masquage des zones de libellés ;
     amincissement des traits -> graphe de traits -> découpe aux jonctions et aux coins ; ajustement droite / arc /
     ellipse avec seuil d'erreur (sinon courbe lissée) ; pointes de flèches ; rendu SVG + libellés replacés.
@@ -45,7 +64,15 @@ fausses formes -> il faut masquer les zones de texte avant d'ajuster les formes.
     au-dessus d'un seuil fixé avec l'utilisateur, et jugement visuel de l'utilisateur (« même schéma, en propre »).
   - Décision à la fin : porter en JavaScript (OpenCV.js ~10 Mo à charger une fois, ou code JS pur testable) ou abandonner.
   - Dépendances : T3 (mesures), T4 (positions des libellés). Fichiers : hors dépôt d'abord (dossier temporaire). Taille : M.
-- [ ] **T6 — Port JavaScript du vectoriseur + intégration automatique**
+- [x] **T5 clos** : méthode retenue par l'utilisateur = « repasser sur le dessin » (version v1 : extraction + lissage d'origine, couleurs libres
+  pour le dessin et les libellés). La reconnaissance de formes (catalogue, flèches par points clés) est abandonnée : le prompt n'a donc
+  PAS besoin de l'extension `arrows:`. Limites connues : encre très pâle (jaune clair) perdue en partie ; croix « x » = libellé ; quelques
+  tronçons de quadrillage collés au dessin peuvent subsister.
+- [x] **T6 — Port JavaScript du vectoriseur + intégration automatique** (fait ; reste à valider sur iPhone : durée réelle, rendu)
+  - `src/vectorize.js` (pur, 12 tests), `src/vectorize.worker.js` (calcul hors fil principal), `src/redraw.js` (conversion box_2d -> pixels, 3 tests),
+    bouton « Redessiné » activé automatiquement pour chaque schéma découpé, original toujours disponible, échec -> original conservé.
+  - Mesuré sur PC (Chrome) : ~1,3 s par schéma ; rendu identique au prototype Python sur les 2 schémas de référence.
+- [ ] (ancien libellé T6) Port JavaScript du vectoriseur + intégration automatique
   - Critères : modules purs testés (seuillage, amincissement, ajustement) ; exécution sur iPhone en temps raisonnable
     (mesuré, avec indicateur de progression) ; lancé pour chaque schéma détecté ; en cas d'échec, l'original reste affiché.
   - Dépendances : T5 validé. Taille : L -> à redécouper après T5.
