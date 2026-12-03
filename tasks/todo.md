@@ -27,6 +27,11 @@ fausses formes -> il faut masquer les zones de texte avant d'ajuster les formes.
 - [x] **T4 — Détecter et découper les schémas + libellés positionnés** (fait ; 14 tests unitaires + 7 contrôles e2e avec API simulée ;
   À VALIDER avec la vraie API : Gemini renvoie-t-il des `box_2d` justes et des libellés séparés avec le prompt actuel ?
   La bascule « Redessiné » est désactivée jusqu'à T6.)
+  - Retour d'essai iPhone (1re version) et corrections T4b, faites : format de bloc par lignes au lieu de JSON (les antislashs
+    LaTeX cassaient ou déformaient le JSON) ; découpe sur dessin + libellés (plus de libellés coupés) ; consigne « un mot =
+    un libellé », libellé `math` en LaTeX pour `T_{high}`, croix/points/flèches exclus des libellés ; « schéma » réduit à
+    un libellé fusionné dans le schéma voisin ; bloc illisible -> un nouvel essai automatique + bloc brut consultable.
+  - À valider sur iPhone : « flame front » et « DTD » dans le schéma 1 ; 3 libellés « Zone » séparés dans le schéma 2.
   - Critères : la requête de transcription renvoie, pour chaque schéma, `box_2d` (0-1000, ordre ymin,xmin,ymax,xmax)
     et la liste de ses libellés (texte + `box_2d`) ; le schéma est découpé dans la photo avec une marge ; chaque schéma
     s'affiche avec bascule « Original / Redessiné » (l'original est toujours disponible) ; boîte invalide -> pas de découpe.

@@ -36,13 +36,24 @@ graph LR
 | 1 | 2 |
 
 \`\`\`figure
-{"box_2d":[100,200,500,800],"caption":"Tube <img src=x onerror=alert(1)>","labels":[{"text":"burned gas","box_2d":[150,500,250,700]},{"text":"flame front","box_2d":[600,100,700,300]}]}
+box: 100 200 500 800
+caption: Tube <img src=x onerror=alert(1)>
+label: 150 500 250 700 | text | burned gas
+label: 600 100 700 300 | math | T_{high}
 \`\`\`
 
 \`\`\`figure
-{"box_2d":[5,5,1,1],"caption":"Sans position valide"}
+caption: libellé pris à tort pour un schéma
+label: 520 300 560 500 | text | flame front
+\`\`\`
+
+\`\`\`figure
+box: 5 5 1 1
+caption: Sans position valide
 \`\`\`
 `;
+// Première réponse volontairement cassée (bloc sans structure) : l'application doit relancer toute seule la transcription.
+const FAKE_BAD = FAKE_MD.replace(/```figure\nbox: 100 200[\s\S]*?```/, "```figure\nce bloc n'a aucune structure reconnaissable\n```");
 
 // reconstruit avant de tester, pour ne jamais tester un build périmé
 await new Promise((res, rej) => spawn(process.execPath, ["node_modules/vite/bin/vite.js", "build"], { stdio: "ignore" }).on("exit", c => (c === 0 ? res() : rej(new Error("build en échec")))));
@@ -86,7 +97,7 @@ try {
       apiHits++; lastBody = req.postData() || "";
       return req.respond({
         status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" },
-        body: JSON.stringify({ candidates: [{ content: { parts: [{ text: FAKE }] }, finishReason: "STOP" }], usageMetadata: { promptTokenCount: 1234, candidatesTokenCount: 567 } }),
+        body: JSON.stringify({ candidates: [{ content: { parts: [{ text: apiHits === 1 ? FAKE_BAD : FAKE }] }, finishReason: "STOP" }], usageMetadata: { promptTokenCount: 1234, candidatesTokenCount: 567 } }),
       });
     }
     req.continue();
@@ -133,8 +144,9 @@ try {
     throw e;
   }
 
-  // 3. vérifications du rendu
-  check(apiHits === 1, "un seul appel API envoyé");
+  // 3. vérifications du rendu — on attend la fin réelle (« Terminé »), après l'éventuel nouvel essai automatique
+  await page.waitForFunction(() => /^Terminé/.test(document.getElementById("result-msg").textContent), { timeout: 30000 });
+  check(apiHits === 2, `schéma illisible au 1er essai -> un nouvel essai automatique, pas plus (${apiHits} appels)`);
   const sent = JSON.parse(lastBody).contents[0].parts[1].inline_data;
   check(sent.mime_type === "image/jpeg" && sent.data.length > 50_000, `image envoyée en JPEG (${(sent.data.length * 0.75 / 1024).toFixed(0)} Ko)`);
   const r = await page.evaluate(() => ({
@@ -164,7 +176,10 @@ try {
   // 3b. T4 : schémas découpés dans la photo
   const { boxToPixels } = await import("../../src/figures.js");
   const pageDims = await page.$eval("#result-img", i => ({ w: i.naturalWidth, h: i.naturalHeight }));
-  const want = boxToPixels([100, 200, 500, 800], pageDims.w, pageDims.h);
+  // Découpe attendue = dessin + TOUS ses libellés, y compris celui d'un bloc orphelin fusionné :
+  // ymin 100, xmin min(200,100,300)=100, ymax max(500,700,560)=700, xmax max(800,300,500)=800
+  const want = boxToPixels([100, 100, 700, 800], pageDims.w, pageDims.h);
+  const boxOnly = boxToPixels([100, 200, 500, 800], pageDims.w, pageDims.h);
   await page.waitForSelector("#tab-note figure.figure img.fig-img", { timeout: 20000 });
   const figs = await page.$$eval("#tab-note figure.figure", fs => fs.map(f => ({
     img: f.querySelector("img.fig-img") ? { w: f.querySelector("img.fig-img").naturalWidth, h: f.querySelector("img.fig-img").naturalHeight } : null,
@@ -173,13 +188,18 @@ try {
     buttons: [...f.querySelectorAll(".fig-bar button")].map(b => ({ text: b.textContent, disabled: b.disabled })),
     note: f.querySelector("p.msg")?.textContent ?? null,
     injected: !!f.querySelector("img[onerror], [onerror]"),
+    katexLabels: f.querySelectorAll(".fig-labels .katex").length,
+    unreadable: !!f.querySelector("p.err"),
   })));
-  check(figs.length === 2, `T4 : 2 blocs schéma rendus (${figs.length})`);
+  check(figs.length === 2, `T4 : 2 blocs affichés, le bloc « libellé seul » est fusionné dans son schéma (${figs.length})`);
+  check(!figs.some(f => f.unreadable), "T4 : plus aucun schéma illisible après le nouvel essai");
+  check(figs[0].img && figs[0].img.h > boxOnly.h, `T4 : les libellés situés hors du dessin ne sont plus coupés (hauteur ${figs[0].img?.h} > ${boxOnly.h} du dessin seul)`);
+  check(figs[0].katexLabels >= 1, "T4 : le libellé T_{high} est rendu comme formule (KaTeX)");
   check(figs[0].img && figs[0].img.w === want.w && figs[0].img.h === want.h,
     `T4 : le schéma est découpé à la bonne taille (${figs[0].img?.w}x${figs[0].img?.h}, attendu ${want.w}x${want.h} sur une page ${pageDims.w}x${pageDims.h})`);
   check(figs[0].img.w < pageDims.w && figs[0].img.h < pageDims.h, "T4 : le découpage est plus petit que la page entière");
   check(figs[0].caption === "Tube <img src=x onerror=alert(1)>" && !figs[0].injected, "T4 : légende affichée comme texte, rien d'injecté");
-  check(figs[0].labels === "Libellés (2)", `T4 : libellés listés (${figs[0].labels})`);
+  check(figs[0].labels === "Libellés (3)", `T4 : 3 libellés listés = 2 d'origine + 1 fusionné (${figs[0].labels})`);
   check(figs[0].buttons.length === 2 && figs[0].buttons[1].disabled && /Redessiné/.test(figs[0].buttons[1].text), "T4 : bascule Original / Redessiné présente, Redessiné désactivé (pas encore disponible)");
   check(figs[1].img === null && /non découpé/.test(figs[1].note ?? "") && figs[1].caption === "Sans position valide", "T4 : boîte invalide -> pas de découpe, légende conservée");
   await page.screenshot({ path: path.join(OUT, "4-figures.png"), fullPage: true });

@@ -185,18 +185,24 @@ $("crop-ok").onclick = async () => {
 };
 
 // ---------- transcription et affichage ----------
-async function transcribe() {
+async function transcribe(isRetry = false) {
   const msg = $("result-msg");
   msg.className = "msg";
-  msg.textContent = `Transcription en cours (${engine().label})…`;
+  msg.textContent = `${isRetry ? "Nouvel essai : transcription" : "Transcription"} en cours (${engine().label})…`;
   $("res-retry").disabled = true;
   const t0 = performance.now();
   try {
     const r = await engine().transcribe({ image: cropped, prompt: TRANSCRIPTION_PROMPT, settings });
     $("md").value = r.text;
-    await renderNote();
+    const { unreadable } = await renderNote();
+    // Le modèle écrit parfois un schéma au mauvais format : un seul nouvel essai automatique (coûte une requête).
+    if (unreadable && !isRetry) {
+      msg.textContent = `${unreadable} schéma(s) illisible(s) : nouvel essai automatique…`;
+      return await transcribe(true);
+    }
     const u = r.usage || {};
-    msg.textContent = `Terminé en ${((performance.now() - t0) / 1000).toFixed(1)} s` + (u.promptTokenCount ? ` · ${u.promptTokenCount} tokens en entrée, ${u.candidatesTokenCount} en sortie` : "") + (r.finishReason && r.finishReason !== "STOP" ? ` · fin : ${r.finishReason}` : "");
+    msg.textContent = `Terminé en ${((performance.now() - t0) / 1000).toFixed(1)} s` + (u.promptTokenCount ? ` · ${u.promptTokenCount} tokens en entrée, ${u.candidatesTokenCount} en sortie` : "") + (r.finishReason && r.finishReason !== "STOP" ? ` · fin : ${r.finishReason}` : "") + (unreadable ? ` · ${unreadable} schéma(s) toujours illisible(s) après 2 essais` : "");
+    if (unreadable) msg.className = "msg err";
   } catch (err) {
     msg.className = "msg err";
     msg.textContent = err.message;
@@ -208,7 +214,7 @@ async function renderNote() {
   revokeFigureUrls();
   box.innerHTML = renderMarkdown($("md").value);
   await hydrateDiagrams(box);
-  if (cropped) await hydrateFigures(box, cropped);
+  return cropped ? hydrateFigures(box, cropped) : { unreadable: 0 };
 }
 
 let renderTimer;
@@ -221,7 +227,7 @@ function showTab(name) {
 document.querySelectorAll(".tabs button").forEach(b => { b.onclick = () => showTab(b.dataset.tab); });
 
 $("res-new").onclick = () => { original = work = cropped = null; show("home"); };
-$("res-retry").onclick = transcribe;
+$("res-retry").onclick = () => transcribe();
 $("res-copy").onclick = async () => {
   try { await navigator.clipboard.writeText($("md").value); $("result-msg").textContent = "Markdown copié."; }
   catch { showTab("md"); $("md").select(); $("result-msg").textContent = "Copie manuelle : le texte est sélectionné."; }
