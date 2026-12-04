@@ -160,7 +160,53 @@ export async function openLibrary(factory = globalThis.indexedDB, name = "kankre
       return out.sort((a, b) => a.order.localeCompare(b.order, "fr") || 0).map(({ order, ...r }) => r);
     });
   }
-  return { addSubject, addChapter, addNote, getNote, updateNote, rename, remove, moveNote, reorderNotes, search, tree, close: () => db.close() };
+  /** Tout le contenu, photos comprises (pour la sauvegarde) : { subjects, chapters, notes: [{...note, original, cropped}] }. */
+  async function dump() {
+    return run(["subjects", "chapters", "notes", "photos"], "readonly", async tx => {
+      const [subjects, chapters, notes, photos] = await Promise.all(["subjects", "chapters", "notes", "photos"].map(s => wrap(tx.objectStore(s).getAll())));
+      const ph = new Map(photos.map(p => [p.id, p]));
+      return { subjects, chapters, notes: notes.sort(byOrder).map(n => ({ ...n, original: ph.get(n.id)?.original, cropped: ph.get(n.id)?.cropped })) };
+    });
+  }
+  /**
+   * Fusionne une sauvegarde dans la bibliothèque, en conservant les identifiants : ce qui existe déjà est ignoré (relancer ne
+   * duplique rien). Tout est validé avant la moindre écriture ; une erreur n'écrit rien. Renvoie les nombres ajoutés / ignorés.
+   */
+  async function restore(data) {
+    const arr = k => (Array.isArray(data?.[k]) ? data[k] : []);
+    const str = (v, what) => { if (typeof v !== "string" || !v || v.length > 200) throw new Error(`Identifiant invalide (${what}).`); return v; };
+    const num = v => (Number.isFinite(v) ? v : Date.now());
+    return run(["subjects", "chapters", "notes", "photos"], "readwrite", async tx => {
+      const have = {};
+      for (const s of ["subjects", "chapters", "notes"]) have[s] = new Set(await wrap(tx.objectStore(s).getAllKeys()));
+      const subjects = [], chapters = [], notes = [], seenS = new Set(have.subjects), seenC = new Set(have.chapters);
+      let skipped = 0;
+      for (const s of arr("subjects")) {
+        const id = str(s.id, "matière"); const name = cleanName(s.name);
+        if (have.subjects.has(id)) continue;
+        subjects.push({ id, name, created: num(s.created) }); seenS.add(id);
+      }
+      for (const c of arr("chapters")) {
+        const id = str(c.id, "chapitre"), name = cleanName(c.name), subjectId = str(c.subjectId, "matière");
+        if (!seenS.has(subjectId)) throw new Error(`Chapitre « ${name} » : sa matière est introuvable.`);
+        if (have.chapters.has(id)) continue;
+        chapters.push({ id, subjectId, name, created: num(c.created) }); seenC.add(id);
+      }
+      for (const n of arr("notes")) {
+        const id = str(n.id, "page"), title = cleanName(n.title), chapterId = str(n.chapterId, "chapitre");
+        if (!NOTE_TYPES.includes(n.type)) throw new Error(`Page « ${title} » : type inconnu.`);
+        if (!seenC.has(chapterId)) throw new Error(`Page « ${title} » : son chapitre est introuvable.`);
+        if (!(n.original instanceof Blob) || !(n.cropped instanceof Blob)) throw new Error(`Page « ${title} » : photo manquante.`);
+        if (have.notes.has(id)) { skipped++; continue; }
+        notes.push({ rec: { id, chapterId, title, type: n.type, markdown: String(n.markdown ?? ""), created: num(n.created), order: num(n.order ?? n.created), updated: num(n.updated) }, original: n.original, cropped: n.cropped });
+      }
+      for (const s of subjects) await wrap(tx.objectStore("subjects").add(s));
+      for (const c of chapters) await wrap(tx.objectStore("chapters").add(c));
+      for (const n of notes) { await wrap(tx.objectStore("notes").add(n.rec)); await wrap(tx.objectStore("photos").add({ id: n.rec.id, original: n.original, cropped: n.cropped })); }
+      return { subjects: subjects.length, chapters: chapters.length, notes: notes.length, skipped };
+    });
+  }
+  return { addSubject, addChapter, addNote, getNote, updateNote, rename, remove, moveNote, reorderNotes, search, dump, restore, tree, close: () => db.close() };
 }
 // minuscules sans accents ; la longueur ne change pas (NFD puis suppression des diacritiques sur chaque caractère)
 const fold = s => [...String(s)].map(ch => ch.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()).join("");

@@ -180,6 +180,54 @@ describe("recherche plein texte", () => {
   it("requête vide : aucun résultat", async () => { expect(await lib.search("   ")).toEqual([]); });
 });
 
+describe("dump / restore (sauvegarde)", () => {
+  const seed = async l => {
+    const m = await l.addSubject("Maths"), c = await l.addChapter(m, "Algèbre"), c2 = await l.addChapter(m, "Analyse");
+    const a = await l.addNote({ chapterId: c, title: "A", type: "course", markdown: "# a", original: blob("o1"), cropped: blob("c1") });
+    const b = await l.addNote({ chapterId: c, title: "B", type: "exercise", markdown: "b", original: blob("o2"), cropped: blob("c2") });
+    await l.moveNote(b, -1);
+    return { m, c, c2, a, b };
+  };
+  it("dump contient tout, photos comprises, dans l'ordre des pages", async () => {
+    const { c, a, b } = await seed(lib);
+    const d = await lib.dump();
+    expect(d.subjects).toHaveLength(1); expect(d.chapters).toHaveLength(2); expect(d.notes).toHaveLength(2);
+    expect(d.notes.filter(n => n.chapterId === c).sort((x, y) => x.order - y.order).map(n => n.id)).toEqual([b, a]);
+    const na = d.notes.find(n => n.id === a);
+    expect(await na.original.text()).toBe("o1"); expect(await na.cropped.text()).toBe("c1");
+  });
+  it("restore dans une bibliothèque vide recrée tout à l'identique (ordre, types, textes, photos)", async () => {
+    const { a, b } = await seed(lib);
+    const dump = await lib.dump();
+    const other = await openLibrary(new IDBFactory());
+    const r = await other.restore(dump);
+    expect(r).toEqual({ subjects: 1, chapters: 2, notes: 2, skipped: 0 });
+    const t = await other.tree();
+    expect(t[0].chapters.find(c => c.name === "Algèbre").notes.map(n => n.id)).toEqual([b, a]);
+    const nb = await other.getNote(b);
+    expect(nb.type).toBe("exercise"); expect(await nb.original.text()).toBe("o2");
+  });
+  it("restore est idempotent : relancer ne duplique rien", async () => {
+    await seed(lib);
+    const dump = await lib.dump();
+    const r = await lib.restore(dump);
+    expect(r).toEqual({ subjects: 0, chapters: 0, notes: 0, skipped: 2 });
+    expect((await lib.tree())[0].chapters.flatMap(c => c.notes)).toHaveLength(2);
+  });
+  it("restore refuse une note dont le chapitre n'existe pas, sans rien écrire", async () => {
+    const bad = { subjects: [], chapters: [], notes: [{ id: "x", chapterId: "nope", title: "t", type: "course", markdown: "", created: 1, order: 1, updated: 1, original: blob("o"), cropped: blob("c") }] };
+    await expect(lib.restore(bad)).rejects.toThrow(/chapitre/i);
+    expect(await lib.tree()).toEqual([]);
+  });
+  it("restore rejette un type inconnu et un nom vide", async () => {
+    const mk = n => ({ subjects: [{ id: "s", name: "S", created: 1 }], chapters: [{ id: "c", subjectId: "s", name: "C", created: 1 }], notes: [n] });
+    const base = { id: "n", chapterId: "c", title: "t", type: "course", markdown: "", created: 1, order: 1, updated: 1, original: blob("o"), cropped: blob("c") };
+    await expect(lib.restore(mk({ ...base, type: "zzz" }))).rejects.toThrow(/type/i);
+    await expect(lib.restore(mk({ ...base, title: "  " }))).rejects.toThrow();
+    expect(await lib.tree()).toEqual([]);
+  });
+});
+
 describe("suggestTitle", () => {
   it("prend le premier titre Markdown, sans la mise en forme", () => {
     expect(suggestTitle("intro\n\n## Chapter 8: *Premixed* Flames\ntexte")).toBe("Chapter 8: Premixed Flames");
