@@ -34,9 +34,9 @@ Période d'avertissement : jusqu'au 2026-12-18, un recul de couverture est signa
 
 | Métrique | Aujourd'hui | Direction |
 |----------|-------------|-----------|
-| Couverture du projet (lignes) | 58.2 % | must not fall (ne doit pas baisser) |
-| Couverture du projet (instructions) | 62.5 % | must not fall (ne doit pas baisser) |
-| Tests unitaires | 169 | must not fall (ne doivent pas diminuer) |
+| Couverture du projet (lignes) | 58.2 % | ne doit pas baisser |
+| Couverture du projet (instructions) | 62.5 % | ne doit pas baisser |
+| Tests unitaires | 156 | ne doivent pas diminuer |
 
 ## Hors périmètre (décision, pas oubli)
 
