@@ -18,3 +18,5 @@ desktop.ini
 # Transcriptions de cours (contenu personnel)
 tests/*.md
 tests/fixtures-perso/
+# Rapports de couverture
+coverage/

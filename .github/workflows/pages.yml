@@ -15,12 +15,26 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm test
+      - run: npm audit --audit-level=high
+      - name: Socle (diff du push)
+        run: |
+          if [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${{ github.event.before }}^{commit}" 2>/dev/null; then
+            node scripts/floor-guard.mjs --base "${{ github.event.before }}"
+          else
+            echo "Pas de commit de référence (premier push ou historique réécrit) : socle non vérifié."
+          fi
+      - run: npx vitest run --coverage
+      - run: node scripts/check-coverage.mjs
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:

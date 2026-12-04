@@ -24,5 +24,5 @@ export default defineConfig({
   base: "./",
   plugins: [offlineWorker()],
   build: { chunkSizeWarningLimit: 1500 },
-  test: { exclude: ["node_modules/**"] },
+  test: { exclude: ["node_modules/**"], coverage: { provider: "v8", include: ["src/**"], reporter: ["text-summary", "lcov"] } },
 });
