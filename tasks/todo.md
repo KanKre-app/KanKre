@@ -187,7 +187,7 @@ fausses formes -> il faut masquer les zones de texte avant d'ajuster les formes.
 ### Checkpoint E1 (fondations et navigation)
 - [x] Tests verts, captures clair/sombre validées par l'utilisateur, aucune régression.
 
-- [ ] **U4 — Accueil et bibliothèque** (M)
+- [x] **U4 — Accueil et bibliothèque** (M)
   - Acceptance : action « Photographier / importer » mise en avant ; recherche et résultats ; arborescence en cartes ; actions en icônes 44 px (plus d'emoji ni de ▲▼✎) ; état vide soigné ; glisser-déposer inchangé.
   - Verify : unitaire (library-ui) + e2e (bibliothèque, recherche, tri) ; captures ; `check:task`.
   - Files : `index.html`, `src/library-ui.js`, `src/style.css`, tests.

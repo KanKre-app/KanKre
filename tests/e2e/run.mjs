@@ -480,6 +480,8 @@ try {
     const small = await tapAudit();
     check(small.length === 0, `U3 : zones tactiles ≥ 44 px (${screen})` + (small.length ? " : " + JSON.stringify(small.slice(0, 5)) : ""));
   }
+  await page.evaluate(() => { document.getElementById("tab-courses").click(); document.querySelectorAll("#library details").forEach(d => { d.open = true; }); });
+  check(await page.evaluate(() => !/[▲▼✎🗑＋📷⚙←✓]/u.test(document.getElementById("screen-home").innerText) && document.querySelectorAll("#screen-home svg[aria-hidden=true]").length >= 5), "U4 : l'accueil et la bibliothèque n'utilisent plus d'emoji, seulement des icônes SVG");
   check(await page.evaluate(() => document.getElementById("btn-settings").querySelector("svg") && !/[⚙︎]/.test(document.getElementById("btn-settings").textContent)), "U3 : le bouton Réglages est une icône SVG");
   await page.evaluate(() => document.getElementById("tab-courses").click());
   await page.setViewport({ width: 800, height: 600 });  // T10 : hors ligne — le service worker sert l'application sans réseau

@@ -26,12 +26,12 @@
   <!-- Accueil -->
   <section id="screen-home">
     <p class="lead">Photographie une page de cours, recadre-la, KanKre la réécrit au propre.</p>
-    <label class="btn primary">📷 Photographier / importer une page
+    <label class="btn primary big"><span data-icon="camera"></span>Photographier / importer une page
       <input id="file" type="file" accept="image/*" hidden>
     </label>
     <p id="home-msg" class="msg"></p>
     <h2 class="lib-title">Mes cours</h2>
-    <input id="search" type="search" placeholder="Rechercher dans mes cours" aria-label="Rechercher dans mes cours" autocomplete="off" enterkeyhint="search">
+    <div class="search-field"><span class="search-ic" data-icon="search"></span><input id="search" type="search" placeholder="Rechercher dans mes cours" aria-label="Rechercher dans mes cours" autocomplete="off" enterkeyhint="search"></div>
     <ul id="search-results" hidden></ul>
     <div id="library"></div>
   </section>
@@ -60,7 +60,7 @@
   <section id="screen-pages" hidden>
     <h2 id="chapter-title"></h2>
     <div id="pages"></div>
-    <button id="add-page" type="button" class="add-page" hidden>＋ Ajouter une page à ce chapitre</button>
+    <button id="add-page" type="button" class="add-page" hidden><span data-icon="plus"></span>Ajouter une page à ce chapitre</button>
   </section></main>
 <nav id="tabs" class="tabs" role="tablist" aria-label="Sections">
   <button id="tab-courses" type="button" role="tab" aria-selected="true"><span class="tab-ic" data-icon="library"></span><span>Mes cours</span></button>

@@ -40,7 +40,7 @@ const show = name => {
   if (name === "review") reviewUI?.refresh(); // la liste se recalcule à chaque ouverture : le jour a pu changer
 };
 $("btn-settings").append(icon("gear"));
-document.querySelectorAll(".tab-ic").forEach(s => s.prepend(icon(s.dataset.icon)));
+document.querySelectorAll("[data-icon]").forEach(s => s.prepend(icon(s.dataset.icon)));
 $("tab-courses").onclick = () => show("home");
 $("tab-review").onclick = () => { reviewUI?.leave(); show("review"); };
 document.addEventListener("visibilitychange", () => { if (!document.hidden) reviewUI?.refresh(); }); // retour au premier plan (minuit passé)
