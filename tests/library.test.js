@@ -348,6 +348,58 @@ describe("révision : pages dues, regroupement et notation", () => {
   });
 });
 
+describe("planning de révision : sauvegarde et import", () => {
+  const strip = ({ prev, ...s }) => s;
+  const mk = async day => {
+    const l = await openLibrary(new IDBFactory(), "kankre", { today: () => day });
+    const m = await l.addSubject("M"), c = await l.addChapter(m, "C");
+    const id = await l.addNote({ chapterId: c, title: "p", type: "course", markdown: "x", original: blob("o"), cropped: blob("c") });
+    return { l, id };
+  };
+  it("dump contient le planning de chaque page", async () => {
+    const { l, id } = await mk("2026-12-04"); await l.rate(id, 4, "2026-12-05");
+    const d = await l.dump();
+    expect(d.schedule).toHaveLength(1); expect(d.schedule[0]).toMatchObject({ id, interval: 1, reps: 1, due: "2026-12-06", last: "2026-12-05" });
+  });
+  it("restore recrée le planning tel quel (sans l'instantané de correction) au lieu de replanifier pour demain", async () => {
+    const { l, id } = await mk("2026-12-04"); const rated = await l.rate(id, 5, "2026-12-05");
+    const other = await openLibrary(new IDBFactory(), "kankre", { today: () => "2027-03-01" });
+    await other.restore(await l.dump());
+    expect(await other.getSchedule(id)).toEqual(strip(rated));
+  });
+  it("restore n'écrase jamais le planning d'une page déjà présente", async () => {
+    const { l, id } = await mk("2026-12-04"); const dump = await l.dump();
+    dump.schedule = [{ ...dump.schedule[0], due: "2030-01-01", interval: 200, reps: 9 }];
+    const before = await l.getSchedule(id); await l.restore(dump);
+    expect(await l.getSchedule(id)).toEqual(before);
+  });
+  it("une ancienne sauvegarde sans planning : les pages importées sont dues demain", async () => {
+    const { l, id } = await mk("2026-12-04"); const dump = await l.dump(); delete dump.schedule;
+    const other = await openLibrary(new IDBFactory(), "kankre", { today: () => "2027-03-01" });
+    await other.restore(dump);
+    expect(await other.getSchedule(id)).toMatchObject({ due: "2027-03-02", interval: 0, reps: 0, last: null });
+  });
+  it("un planning hostile est ignoré (la page est importée, planifiée pour demain) et rien d'autre n'est écrit", async () => {
+    const { l, id } = await mk("2026-12-04"); const good = (await l.dump()).schedule[0];
+    const bad = [
+      { ...good, due: "2026-13-45" }, { ...good, due: 20261205 }, { ...good, interval: -3 }, { ...good, interval: 1e9 }, { ...good, ease: "x" },
+      { ...good, ease: 0.2 }, { ...good, reps: 1.5 }, { ...good, lapses: -1 }, { ...good, last: "pas une date" }, { ...good, id: 42 }, null, "texte", { ...good, id: "inconnu" },
+    ];
+    for (const row of bad) {
+      const dump = await l.dump(); dump.schedule = [row];
+      const other = await openLibrary(new IDBFactory(), "kankre", { today: () => "2027-03-01" });
+      await other.restore(dump);
+      expect(await other.getSchedule(id)).toMatchObject({ due: "2027-03-02", interval: 0, last: null });
+      expect(await other.getSchedule("inconnu")).toBeNull();
+    }
+  });
+  it("un planning qui n'est pas une liste est ignoré", async () => {
+    const { l, id } = await mk("2026-12-04"); const dump = await l.dump(); dump.schedule = { id };
+    const other = await openLibrary(new IDBFactory(), "kankre", { today: () => "2027-03-01" });
+    await other.restore(dump); expect((await other.getSchedule(id)).due).toBe("2027-03-02");
+  });
+});
+
 describe("suggestTitle", () => {
   it("prend le premier titre Markdown, sans la mise en forme", () => {
     expect(suggestTitle("intro\n\n## Chapter 8: *Premixed* Flames\ntexte")).toBe("Chapter 8: Premixed Flames");

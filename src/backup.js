@@ -1,6 +1,7 @@
 // Sauvegarde / restauration de la bibliothèque en un fichier ZIP.
 //   kankre.json                      : inventaire (ids, ordre, types, chemins des fichiers) ; seul fichier lu à l'import
 //   Matière/Chapitre/01 - Titre.md   : le texte de chaque page, lisible hors de KanKre
+//   (kankre.json contient aussi `schedule`, le planning de révision ; champ facultatif, absent des anciennes sauvegardes)
 //   photos/<id>-original.jpg, <id>-page.jpg : photo d'origine et page recadrée
 // Les réglages (dont la clé API) n'y figurent jamais. Un ZIP importé n'est pas fiable : tailles bornées, tout est validé.
 import { zipSync, unzipSync, strToU8, strFromU8 } from "fflate";
@@ -15,7 +16,7 @@ const bytes = async b => new Uint8Array(await b.arrayBuffer());
 
 /** Construit le ZIP (Uint8Array) de toute la bibliothèque. */
 export async function buildBackup(lib) {
-  const { subjects, chapters, notes } = await lib.dump();
+  const { subjects, chapters, notes, schedule } = await lib.dump();
   const files = {}, used = new Set(), subj = new Map(subjects.map(s => [s.id, s])), chap = new Map(chapters.map(c => [c.id, c]));
   const index = new Map(); // numéro de page dans son chapitre
   const out = [];
@@ -33,7 +34,7 @@ export async function buildBackup(lib) {
     files[croppedFile] = [await bytes(n.cropped), { level: 0 }];
     out.push({ id: n.id, chapterId: n.chapterId, title: n.title, type: n.type, created: n.created, order: n.order, updated: n.updated, mdFile: md, originalFile, originalType: ot, croppedFile, croppedType: ct });
   }
-  files["kankre.json"] = strToU8(JSON.stringify({ app: APP, version: VERSION, exported: new Date().toISOString(), subjects, chapters, notes: out }, null, 1));
+  files["kankre.json"] = strToU8(JSON.stringify({ app: APP, version: VERSION, exported: new Date().toISOString(), subjects, chapters, notes: out, schedule }, null, 1));
   return zipSync(files);
 }
 
@@ -64,5 +65,5 @@ export async function readBackup(data, limits = {}) {
     original: new Blob([need(n.originalFile)], { type: imgType(n.originalType) }),
     cropped: new Blob([need(n.croppedFile)], { type: imgType(n.croppedType) }),
   }));
-  return { subjects: Array.isArray(m.subjects) ? m.subjects : [], chapters: Array.isArray(m.chapters) ? m.chapters : [], notes };
+  return { subjects: Array.isArray(m.subjects) ? m.subjects : [], chapters: Array.isArray(m.chapters) ? m.chapters : [], notes, schedule: Array.isArray(m.schedule) ? m.schedule : [] };
 }

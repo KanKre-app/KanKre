@@ -90,3 +90,30 @@ describe("import d'un ZIP non fiable", () => {
     expect(d.notes[0].original.type).toBe("image/jpeg"); expect(d.notes[0].cropped.type).toBe("image/jpeg");
   });
 });
+
+describe("sauvegarde ZIP : planning de révision", () => {
+  it("aller-retour : le planning (dates, intervalles, facilité) est identique après import", async () => {
+    const { a, b } = await seed();
+    await lib.rate(a, 4, "2026-12-05"); await lib.rate(b, 1, "2026-12-05");
+    const before = { a: await lib.getSchedule(a), b: await lib.getSchedule(b) };
+    const other = await openLibrary(new IDBFactory());
+    await other.restore(await readBackup(await buildBackup(lib)));
+    const { prev: _pa, ...pa } = before.a, { prev: _pb, ...pb } = before.b;
+    expect(await other.getSchedule(a)).toEqual(pa); expect(await other.getSchedule(b)).toEqual(pb);
+  });
+  it("le planning est un champ facultatif de kankre.json : version inchangée, anciennes sauvegardes acceptées", async () => {
+    const { a } = await seed();
+    const files = unzipSync(await buildBackup(lib)), m = JSON.parse(strFromU8(files["kankre.json"]));
+    expect(m.version).toBe(1); expect(m.schedule.find(s => s.id === a)).toBeTruthy();
+    delete m.schedule; files["kankre.json"] = strToU8(JSON.stringify(m));
+    const other = await openLibrary(new IDBFactory());
+    await expect(other.restore(await readBackup(zipSync(files)))).resolves.toMatchObject({ notes: 2 });
+    expect(await other.getSchedule(a)).not.toBeNull();
+  });
+  it("un champ schedule qui n'est pas une liste est ignoré à la lecture", async () => {
+    await seed();
+    const files = unzipSync(await buildBackup(lib)), m = JSON.parse(strFromU8(files["kankre.json"]));
+    m.schedule = "n'importe quoi"; files["kankre.json"] = strToU8(JSON.stringify(m));
+    expect((await readBackup(zipSync(files))).schedule).toEqual([]);
+  });
+});

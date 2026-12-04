@@ -2,7 +2,7 @@
 // Une note garde sa photo d'origine ET la page recadrée envoyée à la transcription (les schémas sont redécoupés dedans).
 // `factory` : un IDBFactory (indexedDB dans le navigateur, un faux dans les tests).
 import { fold, makeSnippet } from "./snippet.js";
-import { newState, nextState, daysBetween, todayLocal } from "./srs.js";
+import { newState, nextState, daysBetween, addDays, todayLocal, MAX_INTERVAL } from "./srs.js";
 export const NOTE_TYPES = ["course", "exercise"];
 const MAX_NAME = 120;
 let lastStamp = 0; // horodatage strictement croissant : deux pages enregistrées dans la même milliseconde gardent leur ordre
@@ -18,6 +18,15 @@ function cleanName(s) {
   return v;
 }
 const byOrder = (a, b) => (a.order ?? a.created) - (b.order ?? b.created);
+// Un planning importé n'est pas fiable : on le recopie champ par champ s'il est cohérent, sinon on l'ignore (page replanifiée pour demain).
+const isDay = v => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && addDays(v, 0) === v;
+const isCount = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
+function cleanSchedule(s) {
+  if (!s || typeof s !== "object" || !isDay(s.due) || !(s.last === null || isDay(s.last))) return null;
+  if (!isCount(s.interval, MAX_INTERVAL) || !isCount(s.reps, 1e6) || !isCount(s.lapses, 1e6)) return null;
+  if (typeof s.ease !== "number" || !(s.ease >= 1.3 && s.ease <= 10)) return null;
+  return { due: s.due, interval: s.interval, ease: s.ease, reps: s.reps, lapses: s.lapses, last: s.last };
+}
 const byName = (a, b) => a.name.localeCompare(b.name, "fr", { sensitivity: "base", numeric: true });
 
 /**
@@ -228,10 +237,10 @@ export async function openLibrary(factory = globalThis.indexedDB, name = "kankre
   }
   /** Tout le contenu, photos comprises (pour la sauvegarde) : { subjects, chapters, notes: [{...note, original, cropped}] }. */
   async function dump() {
-    return run(["subjects", "chapters", "notes", "photos"], "readonly", async tx => {
-      const [subjects, chapters, notes, photos] = await Promise.all(["subjects", "chapters", "notes", "photos"].map(s => wrap(tx.objectStore(s).getAll())));
+    return run(["subjects", "chapters", "notes", "photos", "schedule"], "readonly", async tx => {
+      const [subjects, chapters, notes, photos, schedule] = await Promise.all(["subjects", "chapters", "notes", "photos", "schedule"].map(s => wrap(tx.objectStore(s).getAll())));
       const ph = new Map(photos.map(p => [p.id, p]));
-      return { subjects, chapters, notes: notes.sort(byOrder).map(n => ({ ...n, original: ph.get(n.id)?.original, cropped: ph.get(n.id)?.cropped })) };
+      return { subjects, chapters, notes: notes.sort(byOrder).map(n => ({ ...n, original: ph.get(n.id)?.original, cropped: ph.get(n.id)?.cropped })), schedule: schedule.map(({ prev, ...s }) => s) };
     });
   }
   /**
@@ -268,7 +277,11 @@ export async function openLibrary(factory = globalThis.indexedDB, name = "kankre
       }
       for (const s of subjects) await wrap(tx.objectStore("subjects").add(s));
       for (const c of chapters) await wrap(tx.objectStore("chapters").add(c));
-      for (const n of notes) { await wrap(tx.objectStore("notes").add(n.rec)); await wrap(tx.objectStore("photos").add({ id: n.rec.id, original: n.original, cropped: n.cropped })); await wrap(tx.objectStore("schedule").add({ id: n.rec.id, ...newState(today()) })); }
+      const imported = new Map(arr("schedule").map(s => [s?.id, cleanSchedule(s)]));
+      for (const n of notes) {
+        await wrap(tx.objectStore("notes").add(n.rec)); await wrap(tx.objectStore("photos").add({ id: n.rec.id, original: n.original, cropped: n.cropped }));
+        await wrap(tx.objectStore("schedule").add({ id: n.rec.id, ...(imported.get(n.rec.id) ?? newState(today())) })); // jamais d'écrasement : seules les pages ajoutées reçoivent un planning
+      }
       return { subjects: subjects.length, chapters: chapters.length, notes: notes.length, skipped };
     });
   }
