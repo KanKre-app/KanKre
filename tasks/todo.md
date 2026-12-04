@@ -104,6 +104,11 @@ fausses formes -> il faut masquer les zones de texte avant d'ajuster les formes.
 - [ ] T14 — Mise en forme fidèle du manuscrit (reportée par l'utilisateur)
 - [ ] T15 — Revue de sécurité (clé API, XSS, CSP) et revue de code avant publication
 
+## Plus tard (retours utilisateur, ne pas faire maintenant)
+- [ ] Recherche : les matières/chapitres/pages de l'accueil ne doivent plus disparaître pendant la recherche ; les afficher en permanence **sous** le champ et les résultats (aujourd'hui `#library` est masqué tant que le champ n'est pas vide).
+- [ ] Recherche : l'extrait affiché est du Markdown brut (on voit les ``` , `$L_e`, etc.) ; l'afficher en texte lisible (retirer/convertir la syntaxe Markdown, formules comprises).
+- [ ] Recherche : mettre en **gras** le mot trouvé dans l'extrait.
+
 ## Process
 - [x] Dépôt git initialisé, un commit par tranche ; `.gitignore` protège photos, clés et `tests/*.md` ; poussée faite par l'utilisateur
 - [ ] `CONSTRAINTS.md` : niveau de qualité écrit (tests, accessibilité, performance) via le skill constraint-driven-development
