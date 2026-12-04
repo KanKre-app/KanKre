@@ -7,8 +7,7 @@ Fait et déployé sur GitHub Pages (KanKre-app/KanKre) : photo -> recadrage -> t
 l'encre en couleurs fidèles (noir/rouge/vert/bleu, encre pâle comprise) avec l'original toujours disponible ; bibliothèque
 matières > chapitres > pages (IndexedDB, autosave, suppression, ordre par ▲▼ ou appui long + glisser) ; chapitre en pages
 défilantes avec barre d'icônes et indicateur de page ; hors ligne (service worker) ; recherche plein texte ; sauvegarde/restauration ZIP.
-Moteur Local abandonné (T12) : un seul moteur, Gemini. Bords de page détectés automatiquement (T13). Reste : T14 mise en forme du manuscrit (reportée), T15 revue de
-sécurité, `CONSTRAINTS.md`. Les sections « Diagnostic » et « Décisions » ci-dessous sont l'historique des choix.
+Moteur Local abandonné (T12) : un seul moteur, Gemini. Bords de page détectés automatiquement (T13). Sécurité revue (T15). Reste : T14 mise en forme du manuscrit (reportée), `CONSTRAINTS.md`, retours de recherche (`todo.md`). Les sections « Diagnostic » et « Décisions » ci-dessous sont l'historique des choix.
 
 ## État (fin de la tranche 1)
 Photo -> recadrage 4 coins -> transcription Gemini -> rendu (Markdown, KaTeX, Mermaid, SVG assaini). Texte et tableau OK
