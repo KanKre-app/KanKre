@@ -65,3 +65,29 @@ describe("liens", () => {
     d.querySelectorAll("a").forEach(a => expect(a.getAttribute("href") || "").not.toMatch(/javascript/i));
   });
 });
+
+describe("mise en forme du manuscrit : ==surligné== et ++souligné++", () => {
+  const html = md => renderMarkdown(md);
+  it("==texte== devient un surlignage", () => { expect(html("un ==mot clé== ici")).toContain("<mark>mot clé</mark>"); });
+  it("++texte++ devient un soulignement", () => { expect(html("un ++terme++ ici")).toContain("<u>terme</u>"); });
+  it("se combine avec le gras, l'italique et les formules", () => {
+    expect(html("==**important**==")).toContain("<mark><strong>important</strong></mark>");
+    expect(html("++$E=mc^2$++")).toMatch(/<u>.*katex.*<\/u>/s);
+    expect(html("==un *peu* de tout==")).toContain("<em>peu</em>");
+  });
+  it("fonctionne dans les titres et les listes", () => {
+    expect(html("## ++Titre++")).toMatch(/<h2[^>]*><u>Titre<\/u><\/h2>/);
+    expect(html("- ==a==\n- b")).toContain("<li><mark>a</mark></li>");
+  });
+  it("ne touche pas au code ni aux égalités ou incréments ordinaires", () => {
+    expect(html("`a == b` et `i++`")).not.toContain("<mark>");
+    expect(html("`a == b` et `i++`")).not.toContain("<u>");
+    expect(html("si a == b alors i++ puis j++")).not.toMatch(/<mark>|<u>/);
+    expect(html("$a == b$")).not.toContain("<mark>");
+  });
+  it("un marqueur non fermé reste du texte", () => { expect(html("==ouvert sans fin")).toContain("==ouvert sans fin"); });
+  it("reste assaini : aucune balise dangereuse via un surlignage", () => {
+    const h = html("==<img src=x onerror=alert(1)>== ++<script>alert(1)</script>++");
+    expect(h).not.toMatch(/onerror|<script/i);
+  });
+});

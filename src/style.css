@@ -23,7 +23,28 @@ button.primary, .btn.primary { background:var(--accent); border-color:var(--acce
 .tabpane { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:1rem; overflow-x:auto; }
 .tabpane img { max-width:100%; display:block; margin:auto; }
 textarea#md { width:100%; min-height:60vh; font:13px/1.45 ui-monospace, Menlo, monospace; border:0; resize:vertical; }
-.note h1,.note h2,.note h3 { line-height:1.25; }
+/* Mise en page « cahier propre » de la transcription : hiérarchie nette, listes aérées, surlignage, encadrés */
+.note { font-size:1.02rem; line-height:1.6; }
+.note > :first-child { margin-top:0; }
+.note h1,.note h2,.note h3,.note h4 { line-height:1.25; color:#1f2a44; font-weight:700; }
+.note h1 { font-size:1.55rem; text-align:center; margin:.4rem 0 1.2rem; padding-bottom:.45rem; border-bottom:3px double var(--accent); }
+.note h2 { font-size:1.28rem; margin:1.7rem 0 .6rem; padding:.1rem 0 .1rem .65rem; border-left:5px solid var(--accent); }
+.note h3 { font-size:1.1rem; margin:1.3rem 0 .4rem; color:var(--accent); }
+.note h4 { font-size:1rem; margin:1.1rem 0 .3rem; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+.note p { margin:.55rem 0; }
+.note ul,.note ol { margin:.5rem 0; padding-left:1.5rem; }
+.note li { margin:.25rem 0; padding-left:.15rem; }
+.note li::marker { color:var(--accent); font-weight:700; }
+.note ul ul,.note ol ul,.note ul ol { margin:.15rem 0; }
+.note ul ul > li::marker { color:var(--muted); }
+.note mark { background:linear-gradient(transparent 12%, #ffe66b 12%, #ffe66b 92%, transparent 92%); color:inherit; padding:0 .15em; border-radius:3px; }
+.note u { text-decoration:underline; text-decoration-color:var(--accent); text-decoration-thickness:2px; text-underline-offset:.2em; }
+.note strong { color:#1f2a44; }
+.note blockquote { margin:1rem 0; padding:.7rem 1rem; background:#f4f6fb; border:1.5px solid #8fa0cc; border-radius:10px; }
+.note blockquote > :first-child { margin-top:0; } .note blockquote > :last-child { margin-bottom:0; }
+.note hr { border:0; border-top:2px dashed var(--line); margin:1.4rem 0; }
+.note tr:nth-child(even) td { background:#f8f8fb; }
+.note th { background:#eef0f7; text-align:left; }
 .note table { border-collapse:collapse; margin:1rem 0; }
 .note th,.note td { border:1px solid var(--line); padding:.35rem .6rem; }
 .note pre { background:#f3f3f6; padding:.7rem; border-radius:8px; overflow-x:auto; }

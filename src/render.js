@@ -31,6 +31,17 @@ const sanitizeMermaid = svg => DOMPurify.sanitize(svg, SANITIZE_MERMAID);
 
 const marked = new Marked({ gfm: true, breaks: false });
 marked.use(markedKatex({ throwOnError: false, nonStandard: true, output: "htmlAndMathml" }));
+// Mise en forme du manuscrit que Markdown n'a pas : ==surligné== et ++souligné++ (le texte peut contenir gras, italique, formules).
+const inlineMark = (name, mark, tag) => ({
+  name, level: "inline",
+  start: src => { const i = src.indexOf(mark); return i < 0 ? undefined : i; },
+  tokenizer(src) {
+    const esc = mark.replace(/[+=]/g, "\\$&"), m = new RegExp(`^${esc}(?=\\S)((?:(?!${esc})[^\\n])+?)(?<=\\S)${esc}`).exec(src);
+    return m ? { type: name, raw: m[0], tokens: this.lexer.inlineTokens(m[1]) } : undefined;
+  },
+  renderer(tok) { return `<${tag}>${this.parser.parseInline(tok.tokens)}</${tag}>`; },
+});
+marked.use({ extensions: [inlineMark("highlight", "==", "mark"), inlineMark("underline", "++", "u")] });
 marked.use({
   renderer: {
     code({ text, lang }) {
