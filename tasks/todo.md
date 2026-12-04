@@ -103,7 +103,10 @@ fausses formes -> il faut masquer les zones de texte avant d'ajuster les formes.
   - Import : fusion par identifiants (relancer ne duplique rien), tout validé avant écriture (une erreur n'écrit rien), tailles bornées, types d'image restreints (jpeg/png/webp).
   - Limite : le ZIP se construit en mémoire (une bibliothèque de plusieurs centaines de Mo peut être lourde sur iPhone) ; une photo de téléphone pèse ~15 Mo.
 - [x] **T12 — Moteur Local : abandonné** (décision utilisateur). Mesure PC : Florence-2 illisible sur le manuscrit (95 s de chargement, 115 s par page). Page de test, dépendance et bouton « Local » supprimés ; un seul moteur : Gemini (Cloud).
-- [ ] T13 — Détection automatique des bords de la page (même brique d'extraction d'encre/contours)
+- [x] **T13 — Détection automatique des bords de la page** (à valider sur iPhone avec de vraies photos : bureau clair, ombres, page de livre)
+  - `src/page-detect.js` (pur, 7 tests) : la feuille = plus grande tache claire (Otsu), écriture comblée, coins = extrêmes dans les deux diagonales ; renvoie `null` si contraste faible, trop petit ou forme douteuse (on garde alors le cadre par défaut + message). Page qui remplit la photo : coins de l'image.
+  - Écran de recadrage : coins placés automatiquement, message, bouton « Détecter la page » (après « Page entière » ou un mauvais réglage). Toujours ajustables à la main.
+  - Limites connues : feuille plus sombre que le fond (bureau blanc), page tournée de plus de ~45°, bords très courbes (livre ouvert) -> détection refusée ou approximative ; non testé sur de vraies photos de bureau (seulement synthétiques).
 - [ ] T14 — Mise en forme fidèle du manuscrit (reportée par l'utilisateur)
 - [x] **T15 — Revue de sécurité** (faite ; revue de code générale non faite : voir `/code-review` si souhaité)
   - Vérifié : aucun secret ni donnée personnelle dans l'historique git (un seul auteur, adresse « noreply ») ; `npm audit` : 0 vulnérabilité ; clé API envoyée en en-tête (jamais dans l'adresse), absente des messages d'erreur et de l'export ZIP ; sortie du modèle toujours assainie (DOMPurify, KaTeX sans `trust`, Mermaid `strict`, SVG redessiné affiché via `<img>` donc sans script) ; DOM construit en `textContent` ; CSP : scripts `self` seulement, connexions limitées à Gemini, images `self/blob/data`.

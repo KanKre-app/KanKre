@@ -390,6 +390,28 @@ try {
   await page.click("#btn-settings");
   check(await page.$eval("#set-key", el => el.value) === "AIza-persist-test", "T1 : le champ est pré-rempli à la réouverture des réglages");
 
+  // T13 : détection automatique des bords sur une photo synthétique (feuille penchée sur un bureau brun)
+  const deskB64 = await page.evaluate(async () => {
+    const c = document.createElement("canvas"); c.width = 900; c.height = 700; const x = c.getContext("2d");
+    x.fillStyle = "#6b4f33"; x.fillRect(0, 0, 900, 700);
+    x.fillStyle = "#eeebe3"; x.beginPath(); x.moveTo(150, 90); x.lineTo(760, 120); x.lineTo(790, 600); x.lineTo(120, 570); x.closePath(); x.fill();
+    x.strokeStyle = "#333"; x.lineWidth = 3; for (let y = 170; y < 540; y += 38) { x.beginPath(); x.moveTo(190, y); x.lineTo(720, y + 6); x.stroke(); }
+    return (await new Promise(r => c.toBlob(r, "image/png"))).arrayBuffer().then(b => { let s = ""; const u8 = new Uint8Array(b); for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode(...u8.subarray(i, i + 8192)); return btoa(s); });
+  });
+  const deskPath = path.join(tmpdir(), `kankre-desk-${process.pid}.png`); writeFileSync(deskPath, Buffer.from(deskB64, "base64"));
+  await page.evaluate(() => { const h = document.querySelector(".page-bar button[aria-label=Accueil]"); if (h) h.click(); });
+  await (await page.$("#file")).uploadFile(deskPath);
+  await page.waitForFunction(() => !document.getElementById("screen-crop").hidden && document.getElementById("crop-canvas").dataset.corners, { timeout: 20000 });
+  const auto = await page.evaluate(() => ({ c: JSON.parse(document.getElementById("crop-canvas").dataset.corners), msg: document.getElementById("crop-msg").textContent }));
+  const paperQ = [[150, 90], [760, 120], [790, 600], [120, 570]];
+  check(/détectés automatiquement/.test(auto.msg), `T13 : message « ${auto.msg} »`);
+  check(auto.c.every((p, i) => Math.hypot(p.x - paperQ[i][0], p.y - paperQ[i][1]) < 30), `T13 : les 4 coins tombent sur la feuille (${auto.c.map(p => Math.round(p.x) + "," + Math.round(p.y)).join(" | ")})`);
+  await page.evaluate(() => document.getElementById("crop-reset").click());
+  await page.evaluate(() => document.getElementById("crop-auto").click());
+  const again = await page.evaluate(() => JSON.parse(document.getElementById("crop-canvas").dataset.corners));
+  check(again.every((p, i) => Math.hypot(p.x - paperQ[i][0], p.y - paperQ[i][1]) < 30), "T13 : « Détecter la page » replace les coins après « Page entière »");
+  await page.evaluate(() => document.getElementById("crop-cancel").click());
+  unlinkSync(deskPath);
   // T10 : hors ligne — le service worker sert l'application sans réseau
   await page.waitForFunction(() => navigator.serviceWorker.controller, { timeout: 20000 }).catch(() => {});
   if (!(await page.evaluate(() => !!navigator.serviceWorker.controller))) { await page.reload({ waitUntil: "networkidle0" }); await page.waitForFunction(() => navigator.serviceWorker.controller, { timeout: 20000 }).catch(() => {}); }

@@ -9,6 +9,7 @@ import { openLibrary } from "./library.js";
 import { createLibraryUI } from "./library-ui.js";
 import { createPage } from "./page-view.js";
 import { buildBackup, readBackup } from "./backup.js";
+import { detectPage } from "./page-detect.js";
 
 const $ = id => document.getElementById(id);
 const WORK_MAX = 3000;   // résolution de travail pour le recadrage (l'original reste intact)
@@ -62,6 +63,21 @@ const PAD = 22; // marge autour de l'image (px écran) : garde les poignées ent
 function defaultCorners(w, h) {
   const m = 0.03;
   return [{ x: w * m, y: h * m }, { x: w * (1 - m), y: h * m }, { x: w * (1 - m), y: h * (1 - m) }, { x: w * m, y: h * (1 - m) }];
+}
+
+// Bords de la page détectés automatiquement (sur une copie réduite) ; null si on n'est pas sûr.
+function autoCorners() {
+  const s = Math.min(1, 480 / Math.max(work.width, work.height)), c = document.createElement("canvas");
+  c.width = Math.round(work.width * s); c.height = Math.round(work.height * s);
+  const cx = c.getContext("2d", { willReadFrequently: true }); cx.drawImage(work, 0, 0, c.width, c.height);
+  const found = detectPage(cx.getImageData(0, 0, c.width, c.height));
+  return found && found.map(p => ({ x: (p.x * work.width) / c.width, y: (p.y * work.height) / c.height }));
+}
+function applyAutoCorners(announce) {
+  const found = autoCorners();
+  corners = found || defaultCorners(work.width, work.height);
+  const m = $("crop-msg"); m.className = found ? "msg" : "msg err";
+  m.textContent = found ? "Bords détectés automatiquement : ajuste les coins si besoin." : (announce ? "Bords non détectés : place les quatre coins sur la page." : "");
 }
 
 function layoutCanvas() {
@@ -147,10 +163,9 @@ $("file").addEventListener("change", async e => {
   try {
     original = file;
     work = await loadWorkingCanvas(file);
-    corners = defaultCorners(work.width, work.height);
     $("home-msg").textContent = "";
-    $("crop-msg").textContent = "";
     show("crop");
+    applyAutoCorners(true);
     layoutCanvas();
   } catch (err) {
     $("home-msg").textContent = `Impossible de lire cette image : ${err.message}`;
@@ -158,6 +173,7 @@ $("file").addEventListener("change", async e => {
   }
 });
 
+$("crop-auto").onclick = () => { applyAutoCorners(true); drawCrop(); };
 $("crop-reset").onclick = () => { corners = [{ x: 0, y: 0 }, { x: work.width, y: 0 }, { x: work.width, y: work.height }, { x: 0, y: work.height }]; drawCrop(); };
 $("crop-cancel").onclick = () => { original = work = null; show("home"); };
 
