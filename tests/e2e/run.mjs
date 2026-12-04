@@ -416,7 +416,20 @@ try {
   check(again.every((p, i) => Math.hypot(p.x - paperQ[i][0], p.y - paperQ[i][1]) < 30), "T13 : « Détecter la page » replace les coins après « Page entière »");
   await page.evaluate(() => document.getElementById("crop-cancel").click());
   unlinkSync(deskPath);
-  // T10 : hors ligne — le service worker sert l'application sans réseau
+  // R5 : onglet Réviser. Les pages enregistrées aujourd'hui sont dues demain ; on avance l'horloge de l'application d'un jour.
+  await page.evaluate(() => document.getElementById("tab-review").click());
+  check(await page.evaluate(() => document.getElementById("tab-review").getAttribute("aria-selected") === "true" && !document.getElementById("screen-review").hidden && document.getElementById("screen-home").hidden), "R5 : l'onglet Réviser s'ouvre");
+  check(await page.evaluate(() => /Rien à réviser aujourd'hui/.test(document.getElementById("review-list").textContent) && /demain, le \d\d\/\d\d/.test(document.getElementById("review-list").textContent) && document.getElementById("review-badge").hidden), "R5 : le jour même, rien n'est dû ; la prochaine date est annoncée, pas de pastille");
+  await page.evaluate(() => document.getElementById("tab-courses").click());
+  await page.evaluate(() => { const D = Date; window.__RealDate = D; window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + 86400000); } static now() { return D.now() + 86400000; } }; });
+  await page.evaluate(() => document.getElementById("tab-review").click());
+  await page.waitForSelector("#review-list .review-card");
+  const rv = await page.evaluate(() => ({ cards: [...document.querySelectorAll("#review-list .review-card")].map(c => c.textContent), badge: document.getElementById("review-badge").textContent, hidden: document.getElementById("review-badge").hidden, imgs: document.querySelectorAll("#review-list img").length }));
+  check(rv.cards.length >= 1 && rv.cards.every(c => /^.+ › .+Pages? [\d, ]+ sur \d+(en retard de \d+ jours?)?Réviser$/.test(c)), `R5 : le lendemain, la liste donne chapitre et numéros de pages (« ${rv.cards[0]} »)`);
+  check(rv.imgs === 0 && !rv.hidden && Number(rv.badge) >= 1, `R5 : aucune image dans la liste, pastille à ${rv.badge}`);
+  await page.evaluate(() => document.getElementById("tab-courses").click());
+  check(await page.evaluate(() => !document.getElementById("screen-home").hidden && document.getElementById("screen-review").hidden && !document.getElementById("tabs").hidden), "R5 : retour à Mes cours");
+  await page.evaluate(() => { window.Date = window.__RealDate; });  // T10 : hors ligne — le service worker sert l'application sans réseau
   await page.waitForFunction(() => navigator.serviceWorker.controller, { timeout: 20000 }).catch(() => {});
   if (!(await page.evaluate(() => !!navigator.serviceWorker.controller))) { await page.reload({ waitUntil: "networkidle0" }); await page.waitForFunction(() => navigator.serviceWorker.controller, { timeout: 20000 }).catch(() => {}); }
   check(await page.evaluate(() => !!navigator.serviceWorker.controller), "T10 : le service worker contrôle la page");

@@ -7,6 +7,7 @@ import { createSettings, requestPersistentStorage } from "./settings.js";
 import { nearestCorner, moveCorner } from "./crop-logic.js";
 import { openLibrary } from "./library.js";
 import { createLibraryUI } from "./library-ui.js";
+import { createReviewUI } from "./review-ui.js";
 import { createPage } from "./page-view.js";
 import { buildBackup, readBackup } from "./backup.js";
 import { detectPage } from "./page-detect.js";
@@ -26,8 +27,16 @@ const refreshBadge = () => { $("engine-badge").textContent = engine().label + (s
 // ---------- navigation ----------
 const fitHeader = () => document.documentElement.style.setProperty("--hdr", `${document.querySelector("header").offsetHeight}px`); // barre d'icônes des pages collée sous l'en-tête
 fitHeader(); window.addEventListener("resize", fitHeader);
-const screens = ["home", "crop", "pages"];
-const show = name => screens.forEach(s => { $(`screen-${s}`).hidden = s !== name; });
+const screens = ["home", "review", "crop", "pages"];
+const show = name => {
+  screens.forEach(s => { $(`screen-${s}`).hidden = s !== name; });
+  $("tabs").hidden = name !== "home" && name !== "review"; // les onglets ne s'affichent que sur les deux écrans de premier niveau
+  $("tab-courses").setAttribute("aria-selected", String(name !== "review")); $("tab-review").setAttribute("aria-selected", String(name === "review"));
+  if (name === "review") reviewUI?.refresh(); // la liste se recalcule à chaque ouverture : le jour a pu changer
+};
+$("tab-courses").onclick = () => show("home");
+$("tab-review").onclick = () => show("review");
+document.addEventListener("visibilitychange", () => { if (!document.hidden) reviewUI?.refresh(); }); // retour au premier plan (minuit passé)
 
 // ---------- état de la photo en cours de recadrage ----------
 let original = null;  // File d'origine, conservé tel quel
@@ -230,7 +239,7 @@ show("home");
 if (!store.hasKey()) $("home-msg").textContent = "Pour commencer : ouvre ⚙︎ et colle ta clé API Gemini (une seule fois, elle reste sur cet appareil).";
 
 // ---------- pages : brouillon (nouvelle page) et chapitre (pages à la suite, défilement) ----------
-let lib = null, libUI = null, pages = [], observer = null, indexTimer = null, lastIdx = -1;
+let lib = null, libUI = null, reviewUI = null, pages = [], observer = null, indexTimer = null, lastIdx = -1;
 const pagesBox = $("pages"), indicator = $("page-indicator");
 const deps = {
   engine, settings, prompt: TRANSCRIPTION_PROMPT,
@@ -253,7 +262,7 @@ function clearPages() {
   pages.forEach(p => p.destroy()); pages = []; pagesBox.replaceChildren();
   indicator.classList.remove("show");
 }
-function goHome() { clearPages(); original = work = null; show("home"); libUI?.refresh(); }
+function goHome() { clearPages(); original = work = null; show("home"); libUI?.refresh(); reviewUI?.refresh(); }
 function showDraft(cropped, originalFile) {
   clearPages();
   $("chapter-title").textContent = "Nouvelle page";
@@ -314,6 +323,12 @@ window.addEventListener("scroll", () => {
       onError: m => { $("home-msg").className = "msg err"; $("home-msg").textContent = m; },
     });
     await libUI.refresh();
+    reviewUI = createReviewUI({
+      lib, root: $("review-list"), badge: $("review-badge"),
+      onStart: group => { $("home-msg").textContent = `Séance : ${group.chapterName}`; },
+      onError: m => { $("home-msg").className = "msg err"; $("home-msg").textContent = m.message ?? String(m); },
+    });
+    await reviewUI.refresh();
     let searchTimer = 0, searchSeq = 0;
     $("search").addEventListener("input", () => {
       clearTimeout(searchTimer);

@@ -20,6 +20,10 @@
   <span id="engine-badge" class="badge"></span>
   <button id="btn-settings" aria-label="Réglages">⚙︎</button>
 </header>
+<nav id="tabs" class="tabs" role="tablist" aria-label="Sections">
+  <button id="tab-courses" type="button" role="tab" aria-selected="true">Mes cours</button>
+  <button id="tab-review" type="button" role="tab" aria-selected="false">Réviser <span id="review-badge" class="count" hidden></span></button>
+</nav>
 
 <main>
   <!-- Accueil -->
@@ -33,6 +37,13 @@
     <input id="search" type="search" placeholder="Rechercher dans mes cours" aria-label="Rechercher dans mes cours" autocomplete="off" enterkeyhint="search">
     <ul id="search-results" hidden></ul>
     <div id="library"></div>
+  </section>
+
+  <!-- Réviser : pages à restituer aujourd'hui, puis séance d'un chapitre -->
+  <section id="screen-review" hidden>
+    <h2 class="lib-title">À réviser aujourd'hui</h2>
+    <div id="review-list"></div>
+    <div id="review-session" hidden></div>
   </section>
 
   <!-- Recadrage -->
