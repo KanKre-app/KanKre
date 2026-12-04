@@ -25,6 +25,7 @@
   --stage: #222226;
   --overlay: rgba(29, 29, 34, 0.9);
   --shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  --scrim: rgba(0, 0, 0, 0.45);
   /* typographie */
   --font-ui: "Atkinson Hyperlegible", -apple-system, system-ui, sans-serif;
   --font-title: "Crimson Pro", Georgia, "Times New Roman", serif;
@@ -60,5 +61,6 @@
     --stage: #0b0b0d;
     --overlay: rgba(236, 236, 239, 0.92);
     --shadow: 0 6px 18px rgba(0, 0, 0, 0.6);
+    --scrim: rgba(0, 0, 0, 0.7);
   }
 }

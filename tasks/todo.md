@@ -173,7 +173,7 @@ fausses formes -> il faut masquer les zones de texte avant d'ajuster les formes.
   - Acceptance : `src/tokens.css` (couleurs sémantiques, espacements 4/8, rayons, durées) ; deux thèmes via `prefers-color-scheme` ; polices Crimson Pro + Atkinson Hyperlegible embarquées (≤ 250 Ko) ; corps 17 px / interligne 1,5 ; focus visible global ; `prefers-reduced-motion` ; `DESIGN.md` ; `theme-color` par thème.
   - Verify : test unitaire de contraste des jetons (deux thèmes) ; e2e thème clair/sombre et aucune requête externe ; `npm audit` ; `check:task`.
   - Files : `package.json`, `src/tokens.css`, `src/style.css`, `index.html`, `DESIGN.md`, `tests/design.test.js`, `tests/e2e/run.mjs`.
-- [ ] **U2 — Icônes SVG et composants communs** (M)
+- [x] **U2 — Icônes SVG et composants communs** (M)
   - Acceptance : jeu d'icônes complété (appareil photo, réglages, crayon, corbeille, plus, haut, bas, retour, coche, chevron) ; boutons (principal, secondaire, discret, danger), cartes, champs, dialogues, messages : un style chacun, états appui/focus/désactivé, clair et sombre ; zones ≥ 44 px.
   - Verify : test unitaire (icônes : noms, `aria-hidden`/`aria-label`, aucune donnée utilisateur) ; e2e zones tactiles ; `check:task`.
   - Files : `src/icons.js`, `src/style.css`, `tests/`.

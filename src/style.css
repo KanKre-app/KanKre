@@ -73,7 +73,7 @@ dialog input, dialog select { width:100%; font:inherit; padding:.5rem; }
 summary { display:flex; align-items:center; gap:.4rem; cursor:pointer; padding:.35rem 0; }
 .lib-name { flex:1; font-weight:600; }
 .count { color:var(--text-muted); font-weight:400; }
-button.mini { padding:.15rem .5rem; min-width:2.2rem; min-height:2.2rem; }
+button.mini { padding:.15rem .5rem; min-width:var(--tap); min-height:var(--tap); }
 .lib-note { display:flex; align-items:center; gap:.4rem; }
 .lib-open { flex:1; text-align:left; border:0; background:none; padding:.4rem .2rem; text-decoration:underline; }
 .tag { font-size:.7rem; border:1px solid var(--line); border-radius:99px; padding:0 .5rem; color:var(--text-muted); }
@@ -92,7 +92,7 @@ dialog input[type=radio] { width:auto; }
 .page-bar { position:sticky; top:var(--hdr); z-index:4; display:flex; align-items:center; gap:.25rem; padding:.3rem .2rem; background:var(--bg); border-bottom:1px solid var(--line); margin-bottom:.4rem; }
 .page-bar .spacer { flex:1; }
 .pnum { color:var(--text-muted); font-size:.8rem; margin-left:.3rem; }
-button.ib { display:inline-flex; align-items:center; justify-content:center; width:2.6rem; height:2.6rem; padding:0; border-radius:10px; }
+button.ib { display:inline-flex; align-items:center; justify-content:center; width:var(--tap); height:var(--tap); padding:0; border-radius:var(--radius); }
 button.ib.tab.on { background:var(--text); color:var(--bg); border-color:var(--text); }
 button.ib.done { color:var(--ok); border-color:var(--ok); opacity:1; }
 button.ib:disabled { opacity:.55; }
@@ -149,3 +149,18 @@ summary:focus-visible, .lib-open:focus-visible { border-radius:var(--radius-sm);
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition:none !important; animation:none !important; scroll-behavior:auto !important; }
 }
+/* Composants communs : boutons, cartes, champs, dialogues */
+button:active:not(:disabled), .btn:active { opacity:.82; }
+button:disabled { opacity:.5; cursor:not-allowed; }
+.btn.ghost, button.ghost { background:transparent; border-color:transparent; color:var(--accent-text); font-weight:700; }
+.btn.danger, button.danger { color:var(--danger); border-color:var(--danger); }
+.btn { display:inline-flex; align-items:center; justify-content:center; gap:var(--space-2); text-align:center; }
+.btn svg, button svg { flex:none; }
+.card { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-lg); padding:var(--space-4); }
+input, select, textarea { font:inherit; color:var(--text); background:var(--surface); border:1px solid var(--control-line); border-radius:var(--radius); min-height:var(--tap); padding:var(--space-2) var(--space-3); }
+input[type=radio], input[type=checkbox] { min-height:0; accent-color:var(--accent); width:1.2rem; height:1.2rem; }
+::placeholder { color:var(--text-muted); opacity:1; }
+dialog { background:var(--surface); color:var(--text); padding:var(--space-5); }
+dialog::backdrop { background:var(--scrim); }
+dialog h2 { margin-top:0; }
+.msg:empty { display:none; }
