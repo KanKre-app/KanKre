@@ -8,6 +8,7 @@ import { nearestCorner, moveCorner } from "./crop-logic.js";
 import { openLibrary } from "./library.js";
 import { createLibraryUI } from "./library-ui.js";
 import { createReviewUI } from "./review-ui.js";
+import { createReviewSession } from "./review-session.js";
 import { createPage } from "./page-view.js";
 import { buildBackup, readBackup } from "./backup.js";
 import { detectPage } from "./page-detect.js";
@@ -323,9 +324,15 @@ window.addEventListener("scroll", () => {
       onError: m => { $("home-msg").className = "msg err"; $("home-msg").textContent = m; },
     });
     await libUI.refresh();
+    const session = createReviewSession({
+      lib, root: $("review-session"),
+      onClose: () => { $("review-session").hidden = true; $("review-list").hidden = false; reviewUI.refresh(); window.scrollTo(0, 0); },
+      onChange: () => reviewUI.refresh(), // met à jour la pastille et la liste pendant la séance
+      onError: e => { $("home-msg").className = "msg err"; $("home-msg").textContent = e.message ?? String(e); },
+    });
     reviewUI = createReviewUI({
       lib, root: $("review-list"), badge: $("review-badge"),
-      onStart: group => { $("home-msg").textContent = `Séance : ${group.chapterName}`; },
+      onStart: group => { $("review-list").hidden = true; $("review-session").hidden = false; session.start(group); window.scrollTo(0, 0); },
       onError: m => { $("home-msg").className = "msg err"; $("home-msg").textContent = m.message ?? String(m); },
     });
     await reviewUI.refresh();

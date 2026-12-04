@@ -131,3 +131,15 @@ textarea.md { width:100%; min-height:60vh; font:13px/1.45 ui-monospace, Menlo, m
 .review-late { color:var(--accent); font-size:.9rem; }
 .review-card button { margin-top:.6rem; }
 .review-empty { padding:1rem 0; }
+/* Séance de révision */
+.review-intro h3 { margin:.4rem 0 .2rem; font-size:1.1rem; }
+.linklike { background:none; border:0; padding:.3rem 0; font:inherit; color:var(--accent); cursor:pointer; text-decoration:underline; }
+.review-pages-box { margin-top:1rem; display:flex; flex-direction:column; gap:1.2rem; }
+.review-page { padding:.8rem 1rem; border:1px solid var(--line); border-radius:12px; background:var(--card); }
+.review-page h4 { margin:0 0 .5rem; font-size:.95rem; color:var(--muted); }
+.review-page img { max-width:100%; border-radius:8px; margin:.4rem 0; }
+.grades { display:flex; flex-wrap:wrap; gap:.4rem; margin:.4rem 0; }
+.grades button { flex:1 1 7rem; padding:.6rem .4rem; border:1px solid var(--line); border-radius:10px; background:var(--card); font:inherit; cursor:pointer; }
+.grades button[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+.review-next { margin:.3rem 0 0; color:var(--muted); font-size:.9rem; }
+.review-done { margin:1rem 0; text-align:center; }

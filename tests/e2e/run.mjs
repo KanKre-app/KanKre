@@ -427,7 +427,27 @@ try {
   const rv = await page.evaluate(() => ({ cards: [...document.querySelectorAll("#review-list .review-card")].map(c => c.textContent), badge: document.getElementById("review-badge").textContent, hidden: document.getElementById("review-badge").hidden, imgs: document.querySelectorAll("#review-list img").length }));
   check(rv.cards.length >= 1 && rv.cards.every(c => /^.+ › .+Pages? [\d, ]+ sur \d+(en retard de \d+ jours?)?Réviser$/.test(c)), `R5 : le lendemain, la liste donne chapitre et numéros de pages (« ${rv.cards[0]} »)`);
   check(rv.imgs === 0 && !rv.hidden && Number(rv.badge) >= 1, `R5 : aucune image dans la liste, pastille à ${rv.badge}`);
-  await page.evaluate(() => document.getElementById("tab-courses").click());
+  // R6 : séance d'un chapitre : numéros seuls, puis révéler, noter, corriger
+  await page.evaluate(() => document.querySelector("#review-list .review-card button").click());
+  await page.waitForSelector("#review-session .review-intro");
+  const intro = await page.evaluate(() => ({ list: document.getElementById("review-list").hidden, text: document.getElementById("review-session").textContent, imgs: document.querySelectorAll("#review-session img").length, notes: document.querySelectorAll("#review-session .review-page").length }));
+  check(intro.list && /Pages? [\d, ]+ sur \d+/.test(intro.text) && intro.notes === 0 && intro.imgs === 0, "R6 : avant de révéler, seulement chapitre et numéros de pages (aucune page, aucune image)");
+  await page.evaluate(() => [...document.querySelectorAll("#review-session button")].find(b => b.textContent === "Révéler les pages").click());
+  await page.waitForSelector("#review-session .review-page .grades button");
+  const shown = await page.evaluate(() => ({ pages: document.querySelectorAll("#review-session .review-page").length, grades: [...document.querySelector("#review-session .grades").children].map(b => b.textContent), hasText: document.querySelector("#review-session .review-page .note").textContent.trim().length > 0 }));
+  check(shown.pages >= 1 && shown.hasText && shown.grades.join("|") === "1 · Oublié|2 · Très difficile|3 · Difficile|4 · Bien|5 · Facile", "R6 : « Révéler les pages » affiche les pages avec les notes 1 à 5");
+  const badgeBefore = Number(await page.evaluate(() => document.getElementById("review-badge").textContent));
+  await page.evaluate(() => document.querySelector("#review-session .grades button:nth-child(4)").click());
+  await page.waitForFunction(() => /Prochaine révision : demain, le/.test(document.querySelector("#review-session .review-next").textContent));
+  check(await page.evaluate(() => document.querySelector("#review-session .grades button:nth-child(4)").getAttribute("aria-pressed") === "true"), "R6 : la note 4 est enregistrée, la prochaine date s'affiche (demain)");
+  await page.evaluate(() => document.querySelector("#review-session .grades button:nth-child(5)").click());
+  await page.waitForFunction(() => /Prochaine révision : (demain|dans \d+ jours?), le/.test(document.querySelector("#review-session .review-next").textContent) && document.querySelector("#review-session .grades button:nth-child(5)").getAttribute("aria-pressed") === "true");
+  check(await page.evaluate(() => document.querySelector("#review-session .grades button:nth-child(4)").getAttribute("aria-pressed") === "false"), "R6 : la note du jour peut être corrigée (4 puis 5)");
+  await page.waitForFunction(() => /Chapitre terminé/.test(document.getElementById("review-session").textContent));
+  await page.evaluate(() => [...document.querySelectorAll("#review-session button")].find(b => b.textContent === "Retour à la liste").click());
+  await page.waitForFunction(() => !document.getElementById("review-list").hidden && document.getElementById("review-session").hidden);
+  const after = await page.evaluate(() => ({ text: document.getElementById("review-list").textContent, hidden: document.getElementById("review-badge").hidden, badge: document.getElementById("review-badge").textContent }));
+  check(badgeBefore >= 1 && (after.hidden ? 0 : Number(after.badge)) < badgeBefore && (!/Pages? [\d, ]+ sur/.test(after.text) || !after.hidden), "R6 : le chapitre noté disparaît de la liste et la pastille diminue");  await page.evaluate(() => document.getElementById("tab-courses").click());
   check(await page.evaluate(() => !document.getElementById("screen-home").hidden && document.getElementById("screen-review").hidden && !document.getElementById("tabs").hidden), "R5 : retour à Mes cours");
   await page.evaluate(() => { window.Date = window.__RealDate; });  // T10 : hors ligne — le service worker sert l'application sans réseau
   await page.waitForFunction(() => navigator.serviceWorker.controller, { timeout: 20000 }).catch(() => {});
