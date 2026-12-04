@@ -91,7 +91,7 @@ fausses formes -> il faut masquer les zones de texte avant d'ajuster les formes.
 
 ## Phase C — Produit (ordre à confirmer après B)
 
-- [ ] T8 — Dépôt GitHub sous le compte **KanKre-app** (créé par l'utilisateur) + déploiement GitHub Pages + installation sur l'écran d'accueil (PWA, manifeste, icône)
+- [~] T8 (fait en local : manifeste, icônes, workflow Pages `.github/workflows/pages.yml` ; reste : créer le dépôt KanKre-app/KanKre, pousser, activer Pages > Source « GitHub Actions », installer sur l'iPhone) — Dépôt GitHub sous le compte **KanKre-app** (créé par l'utilisateur) + déploiement GitHub Pages + installation sur l'écran d'accueil (PWA, manifeste, icône)
 - [ ] T9 — Stockage IndexedDB : matières > chapitres > notes (exercices = type de note), photo originale conservée
 - [ ] T10 — Hors ligne (service worker), recherche plein texte
 - [ ] T11 — Export / import ZIP

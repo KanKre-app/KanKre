@@ -1,4 +1,4 @@
-# Le dépôt sera PUBLIC (GitHub Pages) : il ne doit contenir que du code, jamais de données personnelles.
+# Le dépôt est PUBLIC (GitHub Pages) : il ne doit contenir que du code, jamais de données personnelles.
 node_modules/
 dist/
 
