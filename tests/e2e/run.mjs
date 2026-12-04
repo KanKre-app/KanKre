@@ -465,7 +465,24 @@ try {
   check(/Atkinson Hyperlegible/.test(lt.font) && await page.evaluate(async () => { await document.fonts.load('600 20px "Crimson Pro"'); await document.fonts.load('400 17px "Atkinson Hyperlegible"'); return document.fonts.check('400 17px "Atkinson Hyperlegible"') && document.fonts.check('600 20px "Crimson Pro"'); }), "U1 : polices Atkinson Hyperlegible et Crimson Pro chargées en local");
   await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
   check(await page.evaluate(() => [...document.querySelectorAll("button")].every(b => parseFloat(getComputedStyle(b).transitionDuration) === 0)), "U1 : mouvement réduit : aucune transition sur les boutons");
-  await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "no-preference" }]);  // T10 : hors ligne — le service worker sert l'application sans réseau
+  await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "no-preference" }]);  // U3 : barre d'onglets en bas, en-tête, zones tactiles et absence de défilement horizontal à 375 px
+  await page.setViewport({ width: 375, height: 812 });
+  await page.evaluate(() => document.getElementById("tab-courses").click());
+  const tapAudit = () => page.evaluate(() => [...document.querySelectorAll("button, a[href], input:not([type=hidden]):not([hidden]), select, textarea, summary, [role=tab]")]
+    .filter(e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && !e.closest("[hidden]") && !e.closest("dialog:not([open])") && !e.closest("label.btn") && !(e.type === "radio" || e.type === "checkbox"); })
+    .map(e => { const r = e.getBoundingClientRect(); return { n: (e.id || e.className || e.tagName) + ":" + (e.getAttribute("aria-label") || e.textContent.trim().slice(0, 20)), w: Math.round(r.width), h: Math.round(r.height) }; })
+    .filter(x => x.w < 44 || x.h < 44));
+  for (const screen of ["home", "review"]) {
+    if (screen === "review") await page.evaluate(() => document.getElementById("tab-review").click());
+    const nav = await page.evaluate(() => { const n = document.getElementById("tabs"), r = n.getBoundingClientRect(); return { hidden: n.hidden, pos: getComputedStyle(n).position, bottom: Math.round(r.bottom), vh: document.documentElement.clientHeight, labels: [...n.querySelectorAll("button")].map(b => b.textContent.trim().replace(/\d+$/, "")), svg: n.querySelectorAll("svg[aria-hidden=true]").length, hscroll: document.documentElement.scrollWidth > innerWidth }; });
+    check(!nav.hidden && nav.pos === "fixed" && Math.abs(nav.bottom - nav.vh) <= 1 && nav.labels.join("|") === "Mes cours|Réviser" && nav.svg === 2, `U3 : barre d'onglets en bas (${screen}) ${JSON.stringify(nav)}`);
+    check(!nav.hscroll, `U3 : pas de défilement horizontal à 375 px (${screen})`);
+    const small = await tapAudit();
+    check(small.length === 0, `U3 : zones tactiles ≥ 44 px (${screen})` + (small.length ? " : " + JSON.stringify(small.slice(0, 5)) : ""));
+  }
+  check(await page.evaluate(() => document.getElementById("btn-settings").querySelector("svg") && !/[⚙︎]/.test(document.getElementById("btn-settings").textContent)), "U3 : le bouton Réglages est une icône SVG");
+  await page.evaluate(() => document.getElementById("tab-courses").click());
+  await page.setViewport({ width: 800, height: 600 });  // T10 : hors ligne — le service worker sert l'application sans réseau
   await page.waitForFunction(() => navigator.serviceWorker.controller, { timeout: 20000 }).catch(() => {});
   if (!(await page.evaluate(() => !!navigator.serviceWorker.controller))) { await page.reload({ waitUntil: "networkidle0" }); await page.waitForFunction(() => navigator.serviceWorker.controller, { timeout: 20000 }).catch(() => {}); }
   check(await page.evaluate(() => !!navigator.serviceWorker.controller), "T10 : le service worker contrôle la page");

@@ -72,7 +72,7 @@ dialog input, dialog select { width:100%; font:inherit; padding:.5rem; }
 .lib-list > li { margin:.25rem 0; }
 summary { display:flex; align-items:center; gap:.4rem; cursor:pointer; padding:.35rem 0; }
 .lib-name { flex:1; font-weight:600; }
-.count { color:var(--text-muted); font-weight:400; }
+.lib-name .count, summary .count { position:static; background:none; color:var(--text-muted); font-weight:400; font-size:inherit; min-width:0; height:auto; padding:0; line-height:inherit; }
 button.mini { padding:.15rem .5rem; min-width:var(--tap); min-height:var(--tap); }
 .lib-note { display:flex; align-items:center; gap:.4rem; }
 .lib-open { flex:1; text-align:left; border:0; background:none; padding:.4rem .2rem; text-decoration:underline; }
@@ -115,14 +115,19 @@ textarea.md { width:100%; min-height:60vh; font:13px/1.45 ui-monospace, Menlo, m
 #search-results span b { color:var(--accent-text); font-weight:700; }
 #search-results { margin-bottom:.8rem; padding-bottom:.4rem; border-bottom:1px dashed var(--line); }
 #search-results[hidden] { display:none; }
-/* Onglets Mes cours / Réviser */
-.tabs { display:flex; gap:.4rem; padding:.4rem 1rem 0; border-bottom:1px solid var(--line); background:var(--surface); }
+/* Barre d'onglets en bas (Mes cours / Réviser), à portée du pouce */
+:root { --tabbar: 4rem; }
+.tabs { position:fixed; left:0; right:0; bottom:0; margin:0; z-index:10; display:flex; gap:var(--space-2); padding:var(--space-2) var(--space-3) calc(var(--space-2) + env(safe-area-inset-bottom)); background:var(--surface); border-top:1px solid var(--line); }
 .tabs[hidden] { display:none; }
-.tabs button { flex:1; max-width:14rem; padding:.55rem .8rem; border:0; border-bottom:3px solid transparent; background:none; font:inherit; color:var(--text-muted); cursor:pointer; }
-.tabs button[aria-selected="true"] { color:var(--text); font-weight:600; border-bottom-color:var(--accent); }
-.count { display:inline-block; min-width:1.3em; padding:0 .4em; border-radius:99px; background:var(--accent); color:var(--on-accent); font-size:.75rem; line-height:1.4; text-align:center; }
+.tabs button { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; min-height:3.5rem; padding:var(--space-1) var(--space-2); border:0; border-radius:var(--radius); background:none; font:inherit; font-size:.8125rem; font-weight:700; color:var(--text-muted); }
+.tabs button[aria-selected="true"] { color:var(--accent-text); }
+.tab-ic { position:relative; display:inline-flex; }
+.count { position:absolute; top:-6px; right:-14px; min-width:1.15rem; height:1.15rem; padding:0 .3rem; border-radius:99px; background:var(--accent); color:var(--on-accent); font-size:.6875rem; font-weight:700; line-height:1.15rem; text-align:center; }
 .count[hidden] { display:none; }
-/* Liste du jour */
+body.has-tabs main { padding-bottom:calc(var(--tabbar) + 2rem + env(safe-area-inset-bottom)); }
+/* En-tête */
+header { min-height:3.5rem; }
+header .ib { flex:none; }/* Liste du jour */
 .review-list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:.7rem; }
 .review-card { padding:.8rem 1rem; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
 .review-card h3 { margin:0 0 .3rem; font-size:1rem; }

@@ -178,14 +178,14 @@ fausses formes -> il faut masquer les zones de texte avant d'ajuster les formes.
   - Verify : test unitaire (icônes : noms, `aria-hidden`/`aria-label`, aucune donnée utilisateur) ; e2e zones tactiles ; `check:task`.
   - Files : `src/icons.js`, `src/style.css`, `tests/`.
   - Dépend de : U1.
-- [ ] **U3 — Navigation : en-tête et barre d'onglets en bas** (S)
+- [x] **U3 — Navigation : en-tête et barre d'onglets en bas** (S)
   - Acceptance : barre d'onglets en bas (Mes cours, Réviser + pastille) sur les deux écrans de premier niveau, absente ailleurs ; marge de sécurité ; contenu jamais masqué ; en-tête sobre avec réglages en icône 44 px.
   - Verify : e2e (barre visible/masquée selon l'écran, safe-area, 375 px sans défilement horizontal) ; captures ; `check:task`.
   - Files : `index.html`, `src/main.js`, `src/style.css`, `tests/e2e/run.mjs`.
   - Dépend de : U2.
 
 ### Checkpoint E1 (fondations et navigation)
-- [ ] Tests verts, captures clair/sombre validées par l'utilisateur, aucune régression.
+- [x] Tests verts, captures clair/sombre validées par l'utilisateur, aucune régression.
 
 - [ ] **U4 — Accueil et bibliothèque** (M)
   - Acceptance : action « Photographier / importer » mise en avant ; recherche et résultats ; arborescence en cartes ; actions en icônes 44 px (plus d'emoji ni de ▲▼✎) ; état vide soigné ; glisser-déposer inchangé.

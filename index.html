@@ -19,12 +19,8 @@
 <header>
   <h1>KanKre</h1>
   <span id="engine-badge" class="badge"></span>
-  <button id="btn-settings" aria-label="Réglages">⚙︎</button>
+  <button id="btn-settings" class="ib" type="button" aria-label="Réglages" title="Réglages"></button>
 </header>
-<nav id="tabs" class="tabs" role="tablist" aria-label="Sections">
-  <button id="tab-courses" type="button" role="tab" aria-selected="true">Mes cours</button>
-  <button id="tab-review" type="button" role="tab" aria-selected="false">Réviser <span id="review-badge" class="count" hidden></span></button>
-</nav>
 
 <main>
   <!-- Accueil -->
@@ -66,6 +62,10 @@
     <div id="pages"></div>
     <button id="add-page" type="button" class="add-page" hidden>＋ Ajouter une page à ce chapitre</button>
   </section></main>
+<nav id="tabs" class="tabs" role="tablist" aria-label="Sections">
+  <button id="tab-courses" type="button" role="tab" aria-selected="true"><span class="tab-ic" data-icon="library"></span><span>Mes cours</span></button>
+  <button id="tab-review" type="button" role="tab" aria-selected="false"><span class="tab-ic" data-icon="review"><span id="review-badge" class="count" hidden></span></span><span>Réviser</span></button>
+</nav>
 <div id="page-indicator" role="status" aria-live="polite"></div>
 
 <dialog id="save-dlg">

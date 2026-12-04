@@ -9,6 +9,7 @@ import { createSettings, requestPersistentStorage } from "./settings.js";
 import { nearestCorner, moveCorner } from "./crop-logic.js";
 import { openLibrary } from "./library.js";
 import { createLibraryUI } from "./library-ui.js";
+import { icon } from "./icons.js";
 import { createReviewUI } from "./review-ui.js";
 import { createReviewSession } from "./review-session.js";
 import { createPage } from "./page-view.js";
@@ -33,10 +34,13 @@ fitHeader(); window.addEventListener("resize", fitHeader);
 const screens = ["home", "review", "crop", "pages"];
 const show = name => {
   screens.forEach(s => { $(`screen-${s}`).hidden = s !== name; });
-  $("tabs").hidden = name !== "home" && name !== "review"; // les onglets ne s'affichent que sur les deux écrans de premier niveau
+  const top = name === "home" || name === "review"; // les onglets ne s'affichent que sur les deux écrans de premier niveau
+  $("tabs").hidden = !top; document.body.classList.toggle("has-tabs", top);
   $("tab-courses").setAttribute("aria-selected", String(name !== "review")); $("tab-review").setAttribute("aria-selected", String(name === "review"));
   if (name === "review") reviewUI?.refresh(); // la liste se recalcule à chaque ouverture : le jour a pu changer
 };
+$("btn-settings").append(icon("gear"));
+document.querySelectorAll(".tab-ic").forEach(s => s.prepend(icon(s.dataset.icon)));
 $("tab-courses").onclick = () => show("home");
 $("tab-review").onclick = () => { reviewUI?.leave(); show("review"); };
 document.addEventListener("visibilitychange", () => { if (!document.hidden) reviewUI?.refresh(); }); // retour au premier plan (minuit passé)
@@ -239,7 +243,7 @@ $("set-load").onclick = async () => {
 
 refreshBadge();
 show("home");
-if (!store.hasKey()) $("home-msg").textContent = "Pour commencer : ouvre ⚙︎ et colle ta clé API Gemini (une seule fois, elle reste sur cet appareil).";
+if (!store.hasKey()) $("home-msg").textContent = "Pour commencer : ouvre les Réglages et colle ta clé API Gemini (une seule fois, elle reste sur cet appareil).";
 
 // ---------- pages : brouillon (nouvelle page) et chapitre (pages à la suite, défilement) ----------
 let lib = null, libUI = null, reviewUI = null, pages = [], observer = null, indexTimer = null, lastIdx = -1;
