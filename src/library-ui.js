@@ -1,12 +1,14 @@
 // Interface de la bibliothèque : arborescence matières > chapitres > notes, et boîte « Enregistrer ».
 // Tout est construit par le DOM (textContent) : aucun nom saisi n'est interprété comme du HTML.
 import { suggestTitle } from "./library.js";
+import { makeSortable } from "./sortable.js";
 
 const el = (tag, props = {}, children = []) => { const e = Object.assign(document.createElement(tag), props); children.forEach(c => e.append(c)); return e; };
 const TYPE_LABEL = { course: "Cours", exercise: "Exercice" };
 const NEW = "__new__";
 
 export function createLibraryUI({ lib, root, onOpen, onError }) {
+  const detach = []; // écouteurs de glisser-déposer de la liste affichée (retirés à chaque rafraîchissement)
   const open = new Set(); // ids dépliés (conservés entre deux rafraîchissements)
   const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { onError(e.message || String(e)); } };
 
@@ -18,6 +20,7 @@ export function createLibraryUI({ lib, root, onOpen, onError }) {
 
   async function refresh() {
     const tree = await lib.tree();
+    detach.splice(0).forEach(f => f());
     root.replaceChildren();
     if (!tree.length) { root.append(el("p", { className: "hint", textContent: "Aucun cours enregistré. Photographie une page, puis touche « Enregistrer »." })); }
     for (const s of tree) {
@@ -25,15 +28,20 @@ export function createLibraryUI({ lib, root, onOpen, onError }) {
       for (const c of s.chapters) {
         const notes = el("ul", { className: "lib-list" });
         c.notes.forEach((n, ni) => {
-          notes.append(el("li", { className: "lib-note" }, [
+          const li = el("li", { className: "lib-note" }, [
             el("button", { type: "button", className: "lib-open", textContent: n.title, onclick: guard(() => onOpen(n.id, c.id)) }),
             el("span", { className: `tag ${n.type}`, textContent: TYPE_LABEL[n.type] || n.type }),
             action(`Monter la page ${n.title}`, "▲", async () => { await lib.moveNote(n.id, -1); }, ni === 0),
             action(`Descendre la page ${n.title}`, "▼", async () => { await lib.moveNote(n.id, +1); }, ni === c.notes.length - 1),
             action(`Renommer la note ${n.title}`, "✎", async () => { const v = askName("Nouveau titre :", n.title); if (v) await lib.rename("note", n.id, v); }),
             action(`Supprimer la note ${n.title}`, "🗑", async () => { if (confirm(`Supprimer la note « ${n.title} » et ses photos ?`)) await lib.remove("note", n.id); }),
-          ]));
+          ]);
+          li.dataset.noteId = n.id; notes.append(li);
         });
+        detach.push(makeSortable(notes, {
+          itemSelector: "li.lib-note",
+          onReorder: els => lib.reorderNotes(c.id, els.map(li => li.dataset.noteId)).then(refresh).catch(e => { onError(e.message || String(e)); refresh(); }),
+        }));
         chapters.append(el("li", {}, [el("details", { open: open.has(c.id), ontoggle: e => (e.target.open ? open.add(c.id) : open.delete(c.id)) }, [
           el("summary", {}, [el("span", { className: "lib-name", textContent: c.name }), el("span", { className: "count", textContent: ` (${c.notes.length})` }),
             action(`Renommer le chapitre ${c.name}`, "✎", async () => { const v = askName("Nouveau nom du chapitre :", c.name); if (v) await lib.rename("chapter", c.id, v); }),

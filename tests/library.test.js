@@ -133,6 +133,33 @@ describe("ordre des pages d'un chapitre", () => {
   });
 });
 
+describe("réordonner un chapitre d'un coup (glisser-déposer)", () => {
+  const mk = async n => {
+    const m = await lib.addSubject("M"), c = await lib.addChapter(m, "C"), ids = [];
+    for (let i = 1; i <= n; i++) ids.push(await lib.addNote({ chapterId: c, title: `p${i}`, type: "course", markdown: "", original: blob("o"), cropped: blob("c") }));
+    return { c, ids, titles: async () => (await lib.tree())[0].chapters[0].notes.map(n => n.title) };
+  };
+  it("applique l'ordre donné", async () => {
+    const { c, ids, titles } = await mk(4);
+    await lib.reorderNotes(c, [ids[3], ids[0], ids[2], ids[1]]);
+    expect(await titles()).toEqual(["p4", "p1", "p3", "p2"]);
+  });
+  it("refuse une liste incomplète, avec un intrus ou en double (rien n'est modifié)", async () => {
+    const { c, ids, titles } = await mk(3);
+    await expect(lib.reorderNotes(c, [ids[0], ids[1]])).rejects.toThrow(/pages/i);
+    await expect(lib.reorderNotes(c, [ids[0], ids[1], "intrus"])).rejects.toThrow(/pages/i);
+    await expect(lib.reorderNotes(c, [ids[0], ids[0], ids[1]])).rejects.toThrow(/pages/i);
+    expect(await titles()).toEqual(["p1", "p2", "p3"]);
+  });
+  it("ne touche pas aux pages des autres chapitres", async () => {
+    const { c, ids } = await mk(2);
+    const m2 = await lib.addSubject("N"), c2 = await lib.addChapter(m2, "D"), other = await lib.addNote({ chapterId: c2, title: "x", type: "course", markdown: "", original: blob("o"), cropped: blob("c") });
+    await lib.reorderNotes(c, [ids[1], ids[0]]);
+    const t = await lib.tree();
+    expect(t.find(s => s.name === "N").chapters[0].notes.map(n => n.id)).toEqual([other]);
+  });
+});
+
 describe("suggestTitle", () => {
   it("prend le premier titre Markdown, sans la mise en forme", () => {
     expect(suggestTitle("intro\n\n## Chapter 8: *Premixed* Flames\ntexte")).toBe("Chapter 8: Premixed Flames");

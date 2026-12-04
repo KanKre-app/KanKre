@@ -79,3 +79,7 @@ button.ib:disabled { opacity:.55; }
 #page-indicator { position:fixed; left:50%; bottom:calc(1.2rem + env(safe-area-inset-bottom)); transform:translateX(-50%); background:rgba(27,27,31,.88); color:#fff; padding:.4rem 1rem; border-radius:99px; font-size:.95rem; pointer-events:none; opacity:0; transition:opacity .4s ease; z-index:20; }
 #page-indicator.show { opacity:1; }
 textarea.md { width:100%; min-height:60vh; font:13px/1.45 ui-monospace, Menlo, monospace; border:0; resize:vertical; }
+
+/* glisser-déposer des pages */
+.lib-note { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; border-radius:8px; }
+.lib-note.dragging { position:relative; z-index:30; background:var(--card); box-shadow:0 6px 18px rgba(0,0,0,.28); outline:2px solid var(--accent); opacity:.97; touch-action:none; }

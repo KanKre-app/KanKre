@@ -119,6 +119,16 @@ export async function openLibrary(factory = globalThis.indexedDB, name = "kankre
       return true;
     });
   }
+  /** Applique d'un coup l'ordre des pages d'un chapitre (glisser-déposer) : ids = toutes les pages du chapitre, une fois chacune. */
+  async function reorderNotes(chapterId, ids) {
+    return run(["notes"], "readwrite", async tx => {
+      const os = tx.objectStore("notes"), list = (await wrap(os.index("chapterId").getAll(chapterId))).sort(byOrder);
+      const known = new Set(list.map(n => n.id));
+      if (ids.length !== list.length || new Set(ids).size !== ids.length || !ids.every(id => known.has(id))) throw new Error("La liste des pages ne correspond pas au chapitre.");
+      const ranks = list.map(n => n.order ?? n.created), byId = new Map(list.map(n => [n.id, n]));
+      for (let i = 0; i < ids.length; i++) { const rec = byId.get(ids[i]); rec.order = ranks[i]; await wrap(os.put(rec)); }
+    });
+  }
   /** Arborescence complète, sans le contenu des notes ni les photos : [{id,name,chapters:[{id,name,notes:[{id,title,type,updated}]}]}]. */
   async function tree() {
     return run(["subjects", "chapters", "notes"], "readonly", async tx => {
@@ -132,7 +142,7 @@ export async function openLibrary(factory = globalThis.indexedDB, name = "kankre
       }));
     });
   }
-  return { addSubject, addChapter, addNote, getNote, updateNote, rename, remove, moveNote, tree, close: () => db.close() };
+  return { addSubject, addChapter, addNote, getNote, updateNote, rename, remove, moveNote, reorderNotes, tree, close: () => db.close() };
 }
 /** Titre proposé pour une note : premier titre Markdown du texte, sinon « Page du jj/mm/aaaa ». */
 export function suggestTitle(markdown, now = new Date()) {
