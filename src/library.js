@@ -15,6 +15,7 @@ function cleanName(s) {
   if (!v || v.length > MAX_NAME) throw new Error(`Le nom doit faire entre 1 et ${MAX_NAME} caractères.`);
   return v;
 }
+const byOrder = (a, b) => (a.order ?? a.created) - (b.order ?? b.created);
 const byName = (a, b) => a.name.localeCompare(b.name, "fr", { sensitivity: "base", numeric: true });
 
 export async function openLibrary(factory = globalThis.indexedDB, name = "kankre") {
@@ -52,7 +53,7 @@ export async function openLibrary(factory = globalThis.indexedDB, name = "kankre
     if (!NOTE_TYPES.includes(type)) throw new Error("Type de note inconnu.");
     return run(["chapters", "notes", "photos"], "readwrite", async tx => {
       if (!(await wrap(tx.objectStore("chapters").get(chapterId)))) throw new Error("Chapitre introuvable.");
-      const now = stamp(), rec = { id: newId(), chapterId, title: t, type, markdown: String(markdown ?? ""), created: now, updated: now };
+      const now = stamp(), rec = { id: newId(), chapterId, title: t, type, markdown: String(markdown ?? ""), created: now, order: now, updated: now };
       await wrap(tx.objectStore("notes").add(rec));
       await wrap(tx.objectStore("photos").add({ id: rec.id, original, cropped }));
       return rec.id;
@@ -104,6 +105,20 @@ export async function openLibrary(factory = globalThis.indexedDB, name = "kankre
       }
     });
   }
+  /** Monte (delta -1) ou descend (+1) une page d'un cran dans son chapitre en échangeant son rang avec sa voisine. false si déjà au bout. */
+  async function moveNote(id, delta) {
+    return run(["notes"], "readwrite", async tx => {
+      const os = tx.objectStore("notes"), rec = await wrap(os.get(id));
+      if (!rec) throw new Error("Note introuvable.");
+      const list = (await wrap(os.index("chapterId").getAll(rec.chapterId))).sort(byOrder);
+      const i = list.findIndex(n => n.id === id), j = i + (delta < 0 ? -1 : 1);
+      if (j < 0 || j >= list.length) return false;
+      const other = list[j], ra = rec.order ?? rec.created, rb = other.order ?? other.created;
+      rec.order = rb; other.order = ra;
+      await wrap(os.put(rec)); await wrap(os.put(other));
+      return true;
+    });
+  }
   /** Arborescence complète, sans le contenu des notes ni les photos : [{id,name,chapters:[{id,name,notes:[{id,title,type,updated}]}]}]. */
   async function tree() {
     return run(["subjects", "chapters", "notes"], "readonly", async tx => {
@@ -112,12 +127,12 @@ export async function openLibrary(factory = globalThis.indexedDB, name = "kankre
         id: s.id, name: s.name,
         chapters: chapters.filter(c => c.subjectId === s.id).sort(byName).map(c => ({
           id: c.id, name: c.name,
-          notes: notes.filter(n => n.chapterId === c.id).sort((a, b) => a.created - b.created).map(n => ({ id: n.id, title: n.title, type: n.type, updated: n.updated })),
+          notes: notes.filter(n => n.chapterId === c.id).sort(byOrder).map(n => ({ id: n.id, title: n.title, type: n.type, updated: n.updated })),
         })),
       }));
     });
   }
-  return { addSubject, addChapter, addNote, getNote, updateNote, rename, remove, tree, close: () => db.close() };
+  return { addSubject, addChapter, addNote, getNote, updateNote, rename, remove, moveNote, tree, close: () => db.close() };
 }
 /** Titre proposé pour une note : premier titre Markdown du texte, sinon « Page du jj/mm/aaaa ». */
 export function suggestTitle(markdown, now = new Date()) {

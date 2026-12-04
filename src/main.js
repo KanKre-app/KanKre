@@ -227,6 +227,15 @@ const deps = {
   askWhere: markdown => libUI.askWhere($("save-dlg"), markdown),
   onHome: () => goHome(),
   onSaved: (chapterId, noteId) => openChapter(chapterId, noteId),
+  async onDelete(page) {
+    if (!confirm("Supprimer cette page et ses photos ? Cette action est définitive.")) return;
+    try { await lib.remove("note", page.noteId); } catch (e) { $("home-msg").textContent = e.message; return; }
+    observer?.unobserve(page.el); page.destroy(false); page.el.remove();
+    pages = pages.filter(p => p !== page);
+    if (!pages.length) { goHome(); return; }
+    pages.forEach((p, i) => p.setNumber(i + 1, pages.length));
+    lastIdx = currentPageIndex();
+  },
 };
 function clearPages() {
   observer?.disconnect(); observer = null; lastIdx = -1;

@@ -289,7 +289,24 @@ try {
   await page.evaluate(() => { const t = document.querySelectorAll(".page textarea.md")[1]; t.value += "\n\nAJOUT-T9"; t.dispatchEvent(new Event("input", { bubbles: true })); });
   await page.waitForFunction(() => new Promise(res => { const r = indexedDB.open("kankre"); r.onsuccess = () => { const q = r.result.transaction("notes").objectStore("notes").getAll(); q.onsuccess = () => { r.result.close(); res(q.result.filter(n => n.markdown.includes("AJOUT-T9")).length === 1); }; }; }), { timeout: 8000, polling: 300 });
   check(true, "T9 : une modification du texte d'une page est enregistrée automatiquement (cette page seulement)");
+  // réordonner depuis l'accueil, puis supprimer une page depuis la vue chapitre
+  const idsBefore = await page.evaluate(() => [...document.querySelectorAll(".page")].map(p => p.dataset.noteId));
   await page.evaluate(() => document.querySelector(".page-bar button[aria-label=Accueil]").click());
+  await page.waitForSelector('button[aria-label^="Descendre la page"]');
+  const ends = await page.evaluate(() => { const up = [...document.querySelectorAll('button[aria-label^="Monter la page"]')], down = [...document.querySelectorAll('button[aria-label^="Descendre la page"]')]; return { upFirst: up[0].disabled, upLast: up[1].disabled, downFirst: down[0].disabled, downLast: down[1].disabled }; });
+  check(ends.upFirst && !ends.upLast && !ends.downFirst && ends.downLast, "T9 : boutons ▲ ▼ de la bibliothèque : désactivés aux extrémités seulement");
+  await page.evaluate(() => document.querySelector('button[aria-label^="Descendre la page"]').click());
+  await page.waitForFunction(() => document.querySelector('button[aria-label^="Monter la page"]') && document.querySelector('button[aria-label^="Monter la page"]').disabled && !document.querySelectorAll('button[aria-label^="Monter la page"]')[1].disabled, { timeout: 8000 });
+  await page.evaluate(() => { document.querySelectorAll("#library details").forEach(d => { d.open = true; }); document.querySelector(".lib-open").click(); });
+  await page.waitForFunction(() => document.querySelectorAll(".page[data-note-id]").length === 2, { timeout: 20000 });
+  const idsAfter = await page.evaluate(() => [...document.querySelectorAll(".page")].map(p => p.dataset.noteId));
+  check(idsAfter[0] === idsBefore[1] && idsAfter[1] === idsBefore[0], "T9 : l'ordre des pages a changé dans le chapitre après « Descendre » dans la bibliothèque");
+  await page.evaluate(() => document.querySelector('.page .page-bar button[aria-label="Supprimer cette page"]').click());
+  await page.waitForFunction(() => document.querySelectorAll(".page").length === 1, { timeout: 8000 });
+  const left = await page.evaluate(() => ({ id: document.querySelector(".page").dataset.noteId, num: document.querySelector(".pnum").textContent }));
+  check(left.id === idsBefore[0] && left.num === "", "T9 : suppression d'une page depuis le chapitre : la bonne page reste, numérotation mise à jour");
+  const inDb = await page.evaluate(() => new Promise(res => { const r = indexedDB.open("kankre"); r.onsuccess = () => { const tx = r.result.transaction(["notes", "photos"]); const a = tx.objectStore("notes").count(), b = tx.objectStore("photos").count(); tx.oncomplete = () => { r.result.close(); res([a.result, b.result]); }; }; }));
+  check(inDb[0] === 1 && inDb[1] === 1, `T9 : la page supprimée l'est aussi de la base, photos comprises (${inDb})`);  await page.evaluate(() => document.querySelector(".page-bar button[aria-label=Accueil]").click());
   await page.waitForSelector('button[aria-label^="Supprimer la matière"]');
   await page.evaluate(() => document.querySelector('button[aria-label^="Supprimer la matière"]').click());
   await page.waitForFunction(() => !document.querySelector(".lib-subject"));

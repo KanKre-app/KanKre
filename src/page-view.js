@@ -32,9 +32,10 @@ export function createPage(deps, init) {
   const bHome = iconButton("home", "Accueil", () => deps.onHome(), { id: id("res-new") });
   const bRetry = iconButton("retry", "Retranscrire cette page", () => transcribe(), { id: id("res-retry") });
   const bCopy = iconButton("copy", "Copier le Markdown", () => copy(), { id: id("res-copy") });
+  const bDelete = iconButton("trash", "Supprimer cette page", () => deps.onDelete?.(api), { hidden: draft });
   const bSave = iconButton("save", "Enregistrer dans la bibliothèque", () => save(), { id: id("res-save") });
   const num = el("span", { className: "pnum" });
-  const bar = el("div", { className: "page-bar" }, [bHome, ...tabBtns, num, el("span", { className: "spacer" }), bRetry, bCopy, bSave]);
+  const bar = el("div", { className: "page-bar" }, [bHome, ...tabBtns, num, el("span", { className: "spacer" }), bRetry, bCopy, bSave, bDelete]);
   const root = el("section", { className: "page" }, [bar, msg, noteBox, imgBox, mdBox]);
   if (!draft) root.dataset.noteId = noteId;
 
@@ -119,10 +120,12 @@ export function createPage(deps, init) {
   if (draft) setImage();
   setSaveState();
 
-  return {
+  const api = {
     el: root, activate, transcribe, showTab,
     get noteId() { return noteId; },
     setNumber(n, total) { num.textContent = total > 1 ? `${n}/${total}` : ""; },
-    destroy() { clearTimeout(renderTimer); flush(); revokeFigureUrls(bag); if (croppedUrl) URL.revokeObjectURL(croppedUrl); },
+    /** flushPending=false : la note vient d'être supprimée, inutile de réenregistrer son texte. */
+    destroy(flushPending = true) { clearTimeout(renderTimer); if (flushPending) flush(); else { pendingSave = false; clearTimeout(saveTimer); } revokeFigureUrls(bag); if (croppedUrl) URL.revokeObjectURL(croppedUrl); },
   };
+  return api;
 }

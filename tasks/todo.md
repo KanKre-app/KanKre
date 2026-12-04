@@ -93,7 +93,7 @@ fausses formes -> il faut masquer les zones de texte avant d'ajuster les formes.
 
 - [~] T8 (fait en local : manifeste, icônes, workflow Pages `.github/workflows/pages.yml` ; reste : créer le dépôt KanKre-app/KanKre, pousser, activer Pages > Source « GitHub Actions », installer sur l'iPhone) — Dépôt GitHub sous le compte **KanKre-app** (créé par l'utilisateur) + déploiement GitHub Pages + installation sur l'écran d'accueil (PWA, manifeste, icône)
 - [x] T9 (fait ; à valider sur iPhone) — Stockage IndexedDB : matières > chapitres > notes (exercices = type de note), photo originale conservée
-- [x] **T9b — Pages à la suite dans un chapitre** (défilement, barre d'icônes par page, indicateur « Page n / N » 2 s, ajout de page au chapitre ; à valider sur iPhone)`n- [ ] T10 — Hors ligne (service worker), recherche plein texte
+- [x] **T9b — Pages à la suite dans un chapitre** (défilement, barre d'icônes par page, indicateur « Page n / N » 2 s, ajout de page au chapitre ; à valider sur iPhone)`n- [x] **T9c — Couleurs pâles (vert) + suppression d'une page + réordonnancement** (à valider sur iPhone ; limite : partie très pâle du trait vert de `schema3` encore en noir)`n- [ ] T10 — Hors ligne (service worker), recherche plein texte
 - [ ] T11 — Export / import ZIP
 - [ ] T12 — Moteur Local (mesurer d'abord la faisabilité sur iPhone ; le vectoriseur de T5/T6 en fait partie)
 - [ ] T13 — Détection automatique des bords de la page (même brique d'extraction d'encre/contours)

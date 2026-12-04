@@ -98,6 +98,41 @@ describe("bibliothèque : matières > chapitres > notes", () => {
     expect((await l2.tree())[0].chapters[0].name).toBe("C");
   });
 });
+describe("ordre des pages d'un chapitre", () => {
+  const mk = async () => {
+    const m = await lib.addSubject("M"), c = await lib.addChapter(m, "C"), ids = [];
+    for (const t of ["p1", "p2", "p3"]) ids.push(await lib.addNote({ chapterId: c, title: t, type: "course", markdown: t, original: blob("o"), cropped: blob("c") }));
+    return { ids, titles: async () => (await lib.tree())[0].chapters[0].notes.map(n => n.title) };
+  };
+  it("monte et descend une page d'un cran", async () => {
+    const { ids, titles } = await mk();
+    expect(await lib.moveNote(ids[2], -1)).toBe(true);
+    expect(await titles()).toEqual(["p1", "p3", "p2"]);
+    expect(await lib.moveNote(ids[0], +1)).toBe(true);
+    expect(await titles()).toEqual(["p3", "p1", "p2"]);
+  });
+  it("ne bouge pas au-delà des extrémités", async () => {
+    const { ids, titles } = await mk();
+    expect(await lib.moveNote(ids[0], -1)).toBe(false);
+    expect(await lib.moveNote(ids[2], +1)).toBe(false);
+    expect(await titles()).toEqual(["p1", "p2", "p3"]);
+  });
+  it("l'ordre est conservé après réouverture, et une page ajoutée ensuite arrive à la fin", async () => {
+    const f = new IDBFactory(), l1 = await openLibrary(f), m = await l1.addSubject("M"), c = await l1.addChapter(m, "C"), ids = [];
+    for (const t of ["a", "b", "c"]) ids.push(await l1.addNote({ chapterId: c, title: t, type: "course", markdown: "", original: blob("o"), cropped: blob("c") }));
+    await l1.moveNote(ids[0], +1); l1.close();
+    const l2 = await openLibrary(f);
+    await l2.addNote({ chapterId: c, title: "d", type: "course", markdown: "", original: blob("o"), cropped: blob("c") });
+    expect((await l2.tree())[0].chapters[0].notes.map(n => n.title)).toEqual(["b", "a", "c", "d"]);
+  });
+  it("déplacer une page ne touche ni son texte ni ses photos, et change seulement l'ordre", async () => {
+    const { ids } = await mk();
+    await lib.moveNote(ids[1], -1);
+    const n = await lib.getNote(ids[1]);
+    expect(n.markdown).toBe("p2"); expect(await n.original.text()).toBe("o");
+  });
+});
+
 describe("suggestTitle", () => {
   it("prend le premier titre Markdown, sans la mise en forme", () => {
     expect(suggestTitle("intro\n\n## Chapter 8: *Premixed* Flames\ntexte")).toBe("Chapter 8: Premixed Flames");

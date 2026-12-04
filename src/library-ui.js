@@ -11,8 +11,8 @@ export function createLibraryUI({ lib, root, onOpen, onError }) {
   const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { onError(e.message || String(e)); } };
 
   const askName = (question, initial = "") => { const v = window.prompt(question, initial); return v === null ? null : v.trim(); };
-  const action = (label, text, fn) => el("button", {
-    type: "button", className: "mini", textContent: text, title: label, ariaLabel: label,
+  const action = (label, text, fn, disabled = false) => el("button", {
+    type: "button", className: "mini", textContent: text, title: label, ariaLabel: label, disabled,
     onclick: guard(async ev => { ev.preventDefault(); ev.stopPropagation(); await fn(); await refresh(); }),
   });
 
@@ -24,14 +24,16 @@ export function createLibraryUI({ lib, root, onOpen, onError }) {
       const chapters = el("ul", { className: "lib-list" });
       for (const c of s.chapters) {
         const notes = el("ul", { className: "lib-list" });
-        for (const n of c.notes) {
+        c.notes.forEach((n, ni) => {
           notes.append(el("li", { className: "lib-note" }, [
             el("button", { type: "button", className: "lib-open", textContent: n.title, onclick: guard(() => onOpen(n.id, c.id)) }),
             el("span", { className: `tag ${n.type}`, textContent: TYPE_LABEL[n.type] || n.type }),
+            action(`Monter la page ${n.title}`, "▲", async () => { await lib.moveNote(n.id, -1); }, ni === 0),
+            action(`Descendre la page ${n.title}`, "▼", async () => { await lib.moveNote(n.id, +1); }, ni === c.notes.length - 1),
             action(`Renommer la note ${n.title}`, "✎", async () => { const v = askName("Nouveau titre :", n.title); if (v) await lib.rename("note", n.id, v); }),
             action(`Supprimer la note ${n.title}`, "🗑", async () => { if (confirm(`Supprimer la note « ${n.title} » et ses photos ?`)) await lib.remove("note", n.id); }),
           ]));
-        }
+        });
         chapters.append(el("li", {}, [el("details", { open: open.has(c.id), ontoggle: e => (e.target.open ? open.add(c.id) : open.delete(c.id)) }, [
           el("summary", {}, [el("span", { className: "lib-name", textContent: c.name }), el("span", { className: "count", textContent: ` (${c.notes.length})` }),
             action(`Renommer le chapitre ${c.name}`, "✎", async () => { const v = askName("Nouveau nom du chapitre :", c.name); if (v) await lib.rename("chapter", c.id, v); }),
