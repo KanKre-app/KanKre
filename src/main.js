@@ -36,7 +36,7 @@ const show = name => {
   if (name === "review") reviewUI?.refresh(); // la liste se recalcule à chaque ouverture : le jour a pu changer
 };
 $("tab-courses").onclick = () => show("home");
-$("tab-review").onclick = () => show("review");
+$("tab-review").onclick = () => { reviewUI?.leave(); show("review"); };
 document.addEventListener("visibilitychange", () => { if (!document.hidden) reviewUI?.refresh(); }); // retour au premier plan (minuit passé)
 
 // ---------- état de la photo en cours de recadrage ----------

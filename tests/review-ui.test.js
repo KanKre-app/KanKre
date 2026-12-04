@@ -81,3 +81,27 @@ describe("écran Réviser : liste du jour", () => {
     expect(errs).toEqual(["boum"]);
   });
 });
+
+describe("réviser en avance", () => {
+  const early = root => [...root.querySelectorAll("a[role=button]")].find(b => b.textContent === "Réviser en avance");
+  it("état vide : un bouton propose les pages prévues le plus tôt ; il ouvre la liste de ces chapitres", async () => {
+    const { ui, root, badge, day, started } = await setup(); day.value = "2026-12-04"; await ui.refresh();
+    early(root).click(); await new Promise(r => setTimeout(r, 30));
+    const cards = [...root.querySelectorAll("li")];
+    expect(cards.map(li => li.querySelector("h3").textContent)).toEqual(["Propulsion › Combustion", "Propulsion › Tuyères"]);
+    expect(root.textContent).toContain("en avance"); expect(root.textContent).not.toMatch(/TITRE|SECRET|en retard/);
+    cards[0].querySelector("button").click(); expect(started[0].pages).toHaveLength(3);
+    expect(badge.hidden).toBe(true); // rien n'est dû aujourd'hui : la pastille reste vide
+  });
+  it("leave() ramène à l'état vide normal", async () => {
+    const { ui, root, day } = await setup(); day.value = "2026-12-04"; await ui.refresh();
+    early(root).click(); await new Promise(r => setTimeout(r, 30)); ui.leave(); await ui.refresh();
+    expect(root.textContent).toContain("Rien à réviser aujourd'hui"); expect(early(root)).toBeTruthy();
+  });
+  it("pas de bouton quand des pages sont dues ni quand rien n'est planifié", async () => {
+    const { ui, root } = await setup(); await ui.refresh(); expect(early(root)).toBeUndefined();
+    const lib = await openLibrary(new IDBFactory()), r2 = document.createElement("div");
+    await createReviewUI({ lib, root: r2, badge: document.createElement("span"), today: () => "2026-12-05", onStart() {}, onError() {} }).refresh();
+    expect(early(r2)).toBeUndefined();
+  });
+});

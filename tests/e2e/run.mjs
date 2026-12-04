@@ -420,6 +420,9 @@ try {
   await page.evaluate(() => document.getElementById("tab-review").click());
   check(await page.evaluate(() => document.getElementById("tab-review").getAttribute("aria-selected") === "true" && !document.getElementById("screen-review").hidden && document.getElementById("screen-home").hidden), "R5 : l'onglet Réviser s'ouvre");
   check(await page.evaluate(() => /Rien à réviser aujourd'hui/.test(document.getElementById("review-list").textContent) && /demain, le \d\d\/\d\d/.test(document.getElementById("review-list").textContent) && document.getElementById("review-badge").hidden), "R5 : le jour même, rien n'est dû ; la prochaine date est annoncée, pas de pastille");
+  await page.evaluate(() => document.querySelector("#review-list a[role=button]").click());
+  await page.waitForSelector("#review-list .review-card");
+  check(await page.evaluate(() => /Révision en avance/.test(document.getElementById("review-list").textContent) && document.getElementById("review-badge").hidden), "R8 : « Réviser en avance » liste les pages prévues demain, sans pastille");
   await page.evaluate(() => document.getElementById("tab-courses").click());
   await page.evaluate(() => { const D = Date; window.__RealDate = D; window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + 86400000); } static now() { return D.now() + 86400000; } }; });
   await page.evaluate(() => document.getElementById("tab-review").click());

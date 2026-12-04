@@ -20,17 +20,30 @@ export function whenLabel(day, today) {
  * `onStart(groupe)` : démarre la séance d'un chapitre ; `onError(e)`.
  */
 export function createReviewUI({ lib, root, badge, today = todayLocal, onStart, onError }) {
+  let early = false; // « Réviser en avance » : on liste les pages prévues le plus tôt alors que rien n'est dû
   async function refresh() {
     try {
-      const day = today(), [groups, count] = await Promise.all([lib.dueGroups(day), lib.dueCount(day)]);
+      const day = today(), [due, count] = await Promise.all([lib.dueGroups(day), lib.dueCount(day)]);
       badge.textContent = count ? String(count) : ""; badge.hidden = !count;
+      let groups = due, next = null;
+      if (!due.length) {
+        next = await lib.nextDue(day);
+        if (early && next) groups = await lib.dueGroups(next.day);
+      }
+      if (due.length) early = false;
       if (!groups.length) {
-        const next = await lib.nextDue(day), box = make("div", null, "review-empty");
+        const box = make("div", null, "review-empty"), go = make("a", "Réviser en avance", "btn primary"); // lien-bouton : seules les cartes de chapitre sont des <button> « Réviser »
+        go.href = "#"; go.setAttribute("role", "button");
+        go.onclick = e => { e.preventDefault(); early = true; refresh(); };
+        go.onkeydown = e => { if (e.key === " ") { e.preventDefault(); go.click(); } };
         box.append(make("p", "Rien à réviser aujourd'hui.", "lead"), make("p", next ? `Prochaine révision : ${whenLabel(next.day, day)} (${plural(next.count, "page")}).` : "Aucune page planifiée : enregistre une page pour la voir apparaître ici le lendemain."));
+        if (next) box.append(go);
         root.replaceChildren(box);
         return;
       }
       const list = make("ul", null, "review-list");
+      if (early && !due.length) root.replaceChildren(make("p", `Révision en avance : pages prévues ${whenLabel(next.day, day)}.`, "hint"));
+      else root.replaceChildren();
       for (const g of groups) {
         const li = make("li", null, "review-card"), btn = make("button", "Réviser", "primary");
         btn.type = "button"; btn.onclick = () => onStart?.(g);
@@ -38,8 +51,8 @@ export function createReviewUI({ lib, root, badge, today = todayLocal, onStart, 
         if (g.late > 0) li.append(make("p", `en retard de ${plural(g.late, "jour")}`, "review-late"));
         li.append(btn); list.append(li);
       }
-      root.replaceChildren(list);
+      root.append(list);
     } catch (e) { onError?.(e); }
   }
-  return { refresh };
+  return { refresh, leave: () => { early = false; } };
 }
