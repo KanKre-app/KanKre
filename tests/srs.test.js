@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { addDays, todayLocal, newState, nextState, MAX_INTERVAL } from "../src/srs.js";
+import { addDays, daysBetween, todayLocal, newState, nextState, MAX_INTERVAL } from "../src/srs.js";
 
 const strip = ({ prev, ...s }) => s; // état sans l'instantané de correction
 
@@ -86,5 +86,14 @@ describe("corriger la note du jour : une seule révision compte", () => {
   it("un autre jour, la note repart de l'état courant (pas de l'instantané)", () => {
     const d1 = nextState(mature, 4, today), d2 = nextState(d1, 4, "2026-12-30");
     expect(d2.reps).toBe(5); expect(d2.interval).toBe(Math.round(d1.interval * d1.ease));
+  });
+});
+
+describe("daysBetween", () => {
+  it("nombre de jours entiers entre deux jours, négatif si le second est avant", () => {
+    expect(daysBetween("2026-12-05", "2026-12-10")).toBe(5);
+    expect(daysBetween("2026-12-10", "2026-12-05")).toBe(-5);
+    expect(daysBetween("2026-12-31", "2027-01-02")).toBe(2);
+    expect(daysBetween("2026-12-04", "2026-12-04")).toBe(0);
   });
 });

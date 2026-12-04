@@ -18,6 +18,9 @@ export function addDays(day, n) {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
 }
 
+/** Nombre de jours entiers de `a` à `b` (négatif si `b` est avant `a`). */
+export const daysBetween = (a, b) => Math.round((parse(b) - parse(a)) / DAY);
+
 /** Planning d'une nouvelle page, due le lendemain du jour donné. */
 export function newState(createdDay) {
   return { due: addDays(createdDay, 1), interval: 0, ease: START_EASE, reps: 0, lapses: 0, last: null };

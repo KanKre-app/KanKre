@@ -284,6 +284,70 @@ describe("planning de révision : stockage et cycle de vie", () => {
   });
 });
 
+describe("révision : pages dues, regroupement et notation", () => {
+  const strip = ({ prev, ...s }) => s;
+  const mk = async () => {
+    const l = await openLibrary(new IDBFactory(), "kankre", { today: () => "2026-12-04" }); // pages créées le 04 : dues le 05
+    const m = await l.addSubject("Maths"), c = await l.addChapter(m, "Algèbre"), d = await l.addChapter(m, "Analyse");
+    const add = (chapterId, title) => l.addNote({ chapterId, title: "TITRE-" + title, type: "course", markdown: "SECRET-" + title, original: blob("o"), cropped: blob("c") });
+    const a = [await add(c, "a1"), await add(c, "a2"), await add(c, "a3")], b = [await add(d, "b1")];
+    return { l, m, c, d, a, b };
+  };
+  it("rien n'est dû avant le lendemain", async () => {
+    const { l } = await mk(); expect(await l.dueGroups("2026-12-04")).toEqual([]); expect(await l.dueCount("2026-12-04")).toBe(0);
+  });
+  it("le lendemain : un groupe par chapitre avec les numéros de pages et le total du chapitre", async () => {
+    const { l, a, b } = await mk(); const g = await l.dueGroups("2026-12-05");
+    expect(g.map(x => [x.subjectName, x.chapterName, x.total, x.pages.map(p => p.number)])).toEqual([["Maths", "Algèbre", 3, [1, 2, 3]], ["Maths", "Analyse", 1, [1]]]);
+    expect(g[0].pages.map(p => p.id)).toEqual(a); expect(g[1].pages[0].id).toBe(b[0]);
+    expect(await l.dueCount("2026-12-05")).toBe(4);
+  });
+  it("ne renvoie ni titre ni contenu de page : la règle « on ne voit pas la page avant de révéler » tient dans les données", async () => {
+    const { l } = await mk(); const json = JSON.stringify(await l.dueGroups("2026-12-05"));
+    expect(json).not.toMatch(/TITRE|SECRET|markdown|title|original|cropped/);
+  });
+  it("les numéros suivent l'ordre du chapitre (réordonné) et gardent leur place quand une page n'est pas due", async () => {
+    const { l, a } = await mk(); await l.moveNote(a[2], -1); await l.moveNote(a[2], -1); // ordre : a1... a3, a1, a2
+    await l.rate(a[0], 4, "2026-12-05"); // a1 n'est plus due le 05
+    const g = (await l.dueGroups("2026-12-05")).find(x => x.chapterName === "Algèbre");
+    expect(g.pages.map(p => [p.id, p.number])).toEqual([[a[2], 1], [a[1], 3]]);
+    expect(g.total).toBe(3);
+  });
+  it("les chapitres en retard passent d'abord (le plus en retard en premier), puis l'ordre alphabétique", async () => {
+    const { l, a } = await mk(); for (const id of a) await l.rate(id, 4, "2026-12-05"); // Algèbre : dû le 06 ; Analyse : dû le 05
+    let g = await l.dueGroups("2026-12-10");
+    expect(g.map(x => x.chapterName)).toEqual(["Analyse", "Algèbre"]); // Analyse : 5 jours de retard, Algèbre : 4
+    expect(g[0].late).toBe(5); expect(g[1].late).toBe(4);
+    g = await l.dueGroups("2026-12-06"); expect(g.map(x => x.chapterName)).toEqual(["Analyse", "Algèbre"]); // Analyse en retard (1 jour), Algèbre à l'heure
+    const m = await l.addSubject("Aéro"); const c3 = await l.addChapter(m, "Zéro"); await l.addNote({ chapterId: c3, title: "z", type: "course", markdown: "", original: blob("o"), cropped: blob("c") });
+    expect((await l.dueGroups("2026-12-05")).map(x => x.subjectName + "/" + x.chapterName)).toEqual(["Aéro/Zéro", "Maths/Analyse"]); // tous à 0 de retard sauf... voir ci-dessous
+  });
+  it("nextDue : la prochaine date à venir et le nombre de pages concernées, null s'il n'y en a pas", async () => {
+    const { l, a, b } = await mk();
+    expect(await l.nextDue("2026-12-04")).toEqual({ day: "2026-12-05", count: 4 });
+    for (const id of [...a, ...b]) await l.rate(id, 4, "2026-12-05");
+    expect(await l.nextDue("2026-12-05")).toEqual({ day: "2026-12-06", count: 4 });
+    const empty = await openLibrary(new IDBFactory(), "kankre", { today: () => "2026-12-04" });
+    expect(await empty.nextDue("2026-12-04")).toBeNull();
+  });
+  it("rate enregistre le nouvel état et le renvoie ; la page n'est plus due", async () => {
+    const { l, a } = await mk(); const s = await l.rate(a[0], 4, "2026-12-05");
+    expect(s).toMatchObject({ id: a[0], interval: 1, reps: 1, due: "2026-12-06", last: "2026-12-05" });
+    expect(await l.getSchedule(a[0])).toEqual(s); expect(await l.dueCount("2026-12-05")).toBe(3);
+  });
+  it("corriger la note du jour = une seule révision", async () => {
+    const { l, a } = await mk(); await l.rate(a[0], 4, "2026-12-05"); const fixed = await l.rate(a[0], 1, "2026-12-05");
+    const { l: l2, a: a2 } = await mk(); const once = await l2.rate(a2[0], 1, "2026-12-05");
+    expect(strip(fixed)).toEqual({ ...strip(once), id: a[0] }); expect(fixed.lapses).toBe(1); expect(fixed.reps).toBe(0);
+  });
+  it("note invalide ou page inconnue : refusé, rien n'est modifié", async () => {
+    const { l, a } = await mk(); const before = await l.getSchedule(a[0]);
+    await expect(l.rate(a[0], 7, "2026-12-05")).rejects.toThrow(/note/i);
+    await expect(l.rate("nope", 4, "2026-12-05")).rejects.toThrow(/introuvable/i);
+    expect(await l.getSchedule(a[0])).toEqual(before);
+  });
+});
+
 describe("suggestTitle", () => {
   it("prend le premier titre Markdown, sans la mise en forme", () => {
     expect(suggestTitle("intro\n\n## Chapter 8: *Premixed* Flames\ntexte")).toBe("Chapter 8: Premixed Flames");

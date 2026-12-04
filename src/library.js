@@ -2,7 +2,7 @@
 // Une note garde sa photo d'origine ET la page recadrée envoyée à la transcription (les schémas sont redécoupés dedans).
 // `factory` : un IDBFactory (indexedDB dans le navigateur, un faux dans les tests).
 import { fold, makeSnippet } from "./snippet.js";
-import { newState, todayLocal } from "./srs.js";
+import { newState, nextState, daysBetween, todayLocal } from "./srs.js";
 export const NOTE_TYPES = ["course", "exercise"];
 const MAX_NAME = 120;
 let lastStamp = 0; // horodatage strictement croissant : deux pages enregistrées dans la même milliseconde gardent leur ordre
@@ -45,7 +45,8 @@ export async function openLibrary(factory = globalThis.indexedDB, name = "kankre
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
     req.onblocked = () => reject(new Error("Mise à jour de la base bloquée : ferme les autres onglets ou fenêtres de KanKre, puis recharge."));
-  });  const STORE = { subject: "subjects", chapter: "chapters", note: "notes" };
+  });
+  const STORE = { subject: "subjects", chapter: "chapters", note: "notes" };
   const run = async (stores, mode, fn) => { const tx = db.transaction(stores, mode); const out = await fn(tx); await done(tx); return out; };
 
   async function addSubject(name) {
@@ -122,7 +123,55 @@ export async function openLibrary(factory = globalThis.indexedDB, name = "kankre
   }
   /** Planning de révision d'une page ({ id, due, interval, ease, reps, lapses, last, prev? }) ou null. */
   async function getSchedule(id) { return run(["schedule"], "readonly", async tx => (await wrap(tx.objectStore("schedule").get(id))) ?? null); }
-  /** Monte (delta -1) ou descend (+1) une page d'un cran dans son chapitre en échangeant son rang avec sa voisine. false si déjà au bout. */
+  /**
+   * Pages à réviser le jour `today` (ou en retard), regroupées par chapitre. Ne renvoie ni titre ni contenu : seulement les numéros
+   * (position dans le chapitre) pour que l'écran de révision n'affiche rien avant que l'utilisateur ait essayé de restituer de tête.
+   * [{ chapterId, chapterName, subjectId, subjectName, total, late, pages: [{ id, number }] }], chapitres en retard d'abord.
+   */
+  async function dueGroups(today) {
+    return run(["subjects", "chapters", "notes", "schedule"], "readonly", async tx => {
+      const due = (await wrap(tx.objectStore("schedule").getAll())).filter(s => s.due <= today);
+      const notes = tx.objectStore("notes"), groups = new Map();
+      for (const s of due) {
+        const rec = await wrap(notes.get(s.id));
+        if (!rec) continue;
+        if (!groups.has(rec.chapterId)) groups.set(rec.chapterId, { late: 0, ids: new Set() });
+        const g = groups.get(rec.chapterId); g.ids.add(s.id); g.late = Math.max(g.late, daysBetween(s.due, today));
+      }
+      const out = [];
+      for (const [chapterId, g] of groups) {
+        const chapter = await wrap(tx.objectStore("chapters").get(chapterId)), subject = chapter && await wrap(tx.objectStore("subjects").get(chapter.subjectId));
+        if (!chapter || !subject) continue;
+        const all = (await wrap(notes.index("chapterId").getAll(chapterId))).sort(byOrder);
+        const pages = all.map((n, i) => ({ id: n.id, number: i + 1 })).filter(p => g.ids.has(p.id));
+        out.push({ chapterId, chapterName: chapter.name, subjectId: subject.id, subjectName: subject.name, total: all.length, late: g.late, pages });
+      }
+      return out.sort((a, b) => (b.late - a.late) || byName({ name: a.subjectName }, { name: b.subjectName }) || byName({ name: a.chapterName }, { name: b.chapterName }));
+    });
+  }
+  /** Nombre de pages à réviser le jour `today` (pastille de l'onglet). */
+  async function dueCount(today) {
+    return run(["schedule"], "readonly", async tx => (await wrap(tx.objectStore("schedule").getAll())).filter(s => s.due <= today).length);
+  }
+  /** Prochain jour de révision après `today` et nombre de pages concernées ; null s'il n'y a rien de planifié. */
+  async function nextDue(today) {
+    return run(["schedule"], "readonly", async tx => {
+      const later = (await wrap(tx.objectStore("schedule").getAll())).filter(s => s.due > today);
+      if (!later.length) return null;
+      const day = later.reduce((m, s) => (s.due < m ? s.due : m), later[0].due);
+      return { day, count: later.filter(s => s.due === day).length };
+    });
+  }
+  /** Note (1 à 5) une page révisée le jour `today`, enregistre et renvoie son nouveau planning. Re-noter le même jour corrige la note. */
+  async function rate(id, grade, today) {
+    return run(["schedule"], "readwrite", async tx => {
+      const os = tx.objectStore("schedule"), cur = await wrap(os.get(id));
+      if (!cur) throw new Error("Page introuvable.");
+      const next = { id, ...nextState(cur, grade, today) };
+      await wrap(os.put(next));
+      return next;
+    });
+  }  /** Monte (delta -1) ou descend (+1) une page d'un cran dans son chapitre en échangeant son rang avec sa voisine. false si déjà au bout. */
   async function moveNote(id, delta) {
     return run(["notes"], "readwrite", async tx => {
       const os = tx.objectStore("notes"), rec = await wrap(os.get(id));
@@ -223,7 +272,7 @@ export async function openLibrary(factory = globalThis.indexedDB, name = "kankre
       return { subjects: subjects.length, chapters: chapters.length, notes: notes.length, skipped };
     });
   }
-  return { addSubject, addChapter, addNote, getNote, updateNote, rename, remove, moveNote, reorderNotes, search, dump, restore, getSchedule, tree, close: () => db.close() };
+  return { addSubject, addChapter, addNote, getNote, updateNote, rename, remove, moveNote, reorderNotes, search, dump, restore, getSchedule, dueGroups, dueCount, nextDue, rate, tree, close: () => db.close() };
 }
 // snippet : texte de l'extrait (chaîne) ; parts : mêmes morceaux avec le mot cherché marqué { text, bold } pour l'affichage
 const snippetOf = (md, words) => { const parts = makeSnippet(md, words); return { snippet: parts.map(p => p.text).join(""), parts }; };
