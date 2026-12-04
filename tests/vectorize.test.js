@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  workSize, WORK_W, components, openRect, maskToPath, extractInk, drawingMask, penLayers, labelColor, vectorizeFigure, rgbToHsv,
+  workSize, WORK_W, components, openRect, maskToPath, extractInk, drawingMask, penLayers, labelColor, vectorizeFigure, rgbToHsv, locateText, keepFigureClusters, isForeignLabel, spreadLabels,
 } from "../src/vectorize.js";
 
 // ---- page synthétique : papier éclairé en dégradé, lignes de cahier pâles, grain, puis traits dessinés à la main
@@ -133,8 +133,8 @@ describe("vectorizeFigure", () => {
     ring(img, 230, 70, 28, [200, 40, 70], 2);
     const labels = [
       { text: "burned", kind: "text", box: [20, 100, 90, 124] },
-      { text: "gas <b>&", kind: "text", box: [20, 140, 70, 160] },
-      { text: "T_{high}", kind: "math", box: [200, 150, 260, 190] },
+      { text: "gas <b>&", kind: "text", box: [20, 105, 70, 130] },
+      { text: "T_{high}", kind: "math", box: [200, 108, 260, 136] },
     ];
     const { svg, layers } = vectorizeFigure(img, labels);
     expect(svg.startsWith("<svg")).toBe(true);
@@ -151,5 +151,81 @@ describe("vectorizeFigure", () => {
     const { layers, svg } = vectorizeFigure(page(200, 120), []);
     expect(layers.length).toBe(0);
     expect(svg).not.toContain("<path");
+  });
+});
+
+// ---- robustesse aux bo�tes impr�cises du mod�le (retours d'essai iPhone)
+describe("locateText : l'encre r�elle prime sur les bo�tes du mod�le", () => {
+  const W = 400, H = 200;
+  const blob = (m, x0, y0, x1, y1) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) m[y * W + x] = 1; };
+  it("deux bo�tes qui se chevauchent : chaque mot garde sa propre encre (la plus petite bo�te gagne � �galit�)", () => {
+    const ink = new Uint8Array(W * H);
+    blob(ink, 100, 100, 150, 120); // � flame �
+    blob(ink, 190, 100, 230, 120); // � front �
+    // bo�te de � flame � trop large : elle englobe aussi � front �
+    const { tight } = locateText(ink, W, H, [[95, 95, 235, 125], [185, 95, 235, 125]]);
+    expect(tight[0]).toEqual([100, 100, 150, 120]);
+    expect(tight[1]).toEqual([190, 100, 230, 120]);
+  });
+  it("lettres coll�es � un trait : le trait est conserv�, la lettre voisine est coup�e", () => {
+    const ink = new Uint8Array(W * H);
+    blob(ink, 20, 60, 380, 63);     // grand trait horizontal
+    blob(ink, 100, 55, 110, 68);    // � F � pos�e sur le trait (fait partie du grand amas)
+    blob(ink, 125, 50, 140, 70);    // � A � isol�
+    const { erase } = locateText(ink, W, H, [[95, 45, 145, 75]]);
+    expect(erase[60 * W + 105]).toBe(1);  // la lettre coll�e est retir�e
+    expect(erase[61 * W + 300]).toBe(0);  // le trait loin du mot reste
+  });
+  it("aucune lettre isol�e : la bo�te du mod�le est d�coup�e", () => {
+    const ink = new Uint8Array(W * H);
+    blob(ink, 20, 60, 380, 64); // un seul grand amas, le mot est coll� dedans
+    const { erase, tight } = locateText(ink, W, H, [[100, 50, 160, 75]]);
+    expect(tight[0]).toBeNull();
+    expect(erase[62 * W + 130]).toBe(1);
+    expect(erase[62 * W + 300]).toBe(0);
+  });
+});
+
+describe("texte voisin du sch�ma", () => {
+  it("keepFigureClusters �carte les groupes d'encre hors de la bo�te du sch�ma", () => {
+    const W = 300, H = 100, m = new Uint8Array(W * H);
+    for (let x = 20; x < 120; x++) m[50 * W + x] = 1;
+    for (let x = 230; x < 280; x++) m[50 * W + x] = 1; // texte voisin
+    const out = keepFigureClusters(m, W, H, [0, 0, 150, 100]);
+    expect(out[50 * W + 50]).toBe(1);
+    expect(out[50 * W + 250]).toBe(0);
+    expect(keepFigureClusters(m, W, H, null)).toBe(m); // bo�te inconnue : rien d'�cart�
+  });
+  it("isForeignLabel : l�gende sous le dessin gard�e, paragraphe � c�t� �cart�", () => {
+    const draw = [50, 90, 550, 260];
+    expect(isForeignLabel([200, 290, 260, 330], draw)).toBe(false); // sous le tube
+    expect(isForeignLabel([300, 150, 340, 190], draw)).toBe(false); // dedans
+    expect(isForeignLabel([600, 150, 780, 190], draw)).toBe(true);  // colonne de texte � droite
+    expect(isForeignLabel([10, 10, 20, 20], null)).toBe(false);
+  });
+  it("vectorizeFigure : le texte voisin n'appara�t pas, le libell� coll� n'est pas dessin� deux fois", () => {
+    const img = page(700, 300);
+    ring(img, 120, 150, 70, [20, 20, 22]);
+    line(img, 120, 80, 420, 80, [20, 20, 22]); line(img, 120, 220, 420, 220, [20, 20, 22]);
+    line(img, 190, 140, 215, 170, [20, 20, 22], 3); // lettre coll�e sur le dessin
+    line(img, 620, 100, 690, 100, [20, 20, 22], 3);  // texte voisin, hors du sch�ma
+    const r = vectorizeFigure(img, [{ text: "A", kind: "text", box: [180, 130, 230, 180] }], [], [40, 40, 450, 260]);
+    expect(r.width).toBeLessThan(560);                // cadre resserr� : le texte voisin a disparu
+    expect(r.svg.match(/<text /g)).toHaveLength(1);
+  });
+});
+describe("spreadLabels", () => {
+  const mk = (text, x0, x1) => ({ l: { text, kind: "text" }, box: [x0, 100, x1, 120] });
+  it("�carte deux textes qui se marchent dessus, sans toucher � ceux qui sont libres", () => {
+    const s = [mk("flame", 100, 180), mk("front", 150, 230), mk("gas", 400, 440)];
+    spreadLabels(s, 20);
+    const half = t => (t.length * 20 * 0.52) / 2, c = b => (b[0] + b[2]) / 2;
+    expect(c(s[1].box) - half("front") - (c(s[0].box) + half("flame"))).toBeGreaterThanOrEqual(-0.01);
+    expect(s[2].box).toEqual([400, 100, 440, 120]);
+  });
+  it("ne d�place pas des textes sur des lignes diff�rentes", () => {
+    const a = mk("un", 100, 150), b = { l: { text: "deux", kind: "text" }, box: [100, 200, 150, 220] };
+    spreadLabels([a, b], 20);
+    expect(a.box[0]).toBe(100); expect(b.box[0]).toBe(100);
   });
 });

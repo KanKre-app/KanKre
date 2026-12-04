@@ -7,6 +7,17 @@ import { workSize, vectorizeFigure } from "./vectorize.js";
  * recadrage {x,y,w,h} (pixels de la page) : {text, kind, box:[x0,y0,x1,y1]}. Les libellés sans boîte valide sont ignorés
  * (ils restent dans la liste de libellés de l'interface). Les boîtes sont bornées au recadrage.
  */
+/** Bo�te box_2d du mod�le -> [x0,y0,x1,y1] en pixels de travail, born�e au recadrage ; null si invalide ou vide. */
+export function boxToWork(box, rect, pageW, pageH, scale) {
+  if (!Array.isArray(box) || box.length !== 4) return null;
+  const W = Math.round(rect.w * scale), H = Math.round(rect.h * scale);
+  const [ymin, xmin, ymax, xmax] = box;
+  const cx = v => Math.min(W, Math.max(0, Math.round(((v / 1000) * pageW - rect.x) * scale)));
+  const cy = v => Math.min(H, Math.max(0, Math.round(((v / 1000) * pageH - rect.y) * scale)));
+  const b = [cx(xmin), cy(ymin), cx(xmax), cy(ymax)];
+  return b[2] > b[0] && b[3] > b[1] ? b : null;
+}
+
 export function labelsToWork(labels, rect, pageW, pageH, scale) {
   const out = [], W = Math.round(rect.w * scale), H = Math.round(rect.h * scale);
   for (const l of labels) {
@@ -43,7 +54,7 @@ function getWorker() {
  * Redessine le schéma découpé : bitmap de la page, rectangle {x,y,w,h}, libellés du modèle. Renvoie le SVG (texte).
  * Rejette en cas d'échec : l'appelant garde alors l'original.
  */
-export async function redrawFigure(bmp, rect, labels) {
+export async function redrawFigure(bmp, rect, labels, figBox = null) {
   const ws = workSize(rect.w, rect.h);
   const c = document.createElement("canvas");
   c.width = ws.w; c.height = ws.h;
@@ -52,12 +63,13 @@ export async function redrawFigure(bmp, rect, labels) {
   ctx.drawImage(bmp, rect.x, rect.y, rect.w, rect.h, 0, 0, ws.w, ws.h);
   const id = ctx.getImageData(0, 0, ws.w, ws.h);
   const work = labelsToWork(labels, rect, bmp.width, bmp.height, ws.w / rect.w);
-  if (typeof Worker === "undefined") return vectorizeFigure(id, work).svg; // secours : sur le fil principal
+  const fb = boxToWork(figBox, rect, bmp.width, bmp.height, ws.w / rect.w);
+  if (typeof Worker === "undefined") return vectorizeFigure(id, work, [], fb).svg; // secours : sur le fil principal
   return new Promise((resolve, reject) => {
     const jobId = nextId++;
     pending.set(jobId, { resolve, reject });
     try {
-      getWorker().postMessage({ id: jobId, width: id.width, height: id.height, buffer: id.data.buffer, labels: work, ignore: [] }, [id.data.buffer]);
+      getWorker().postMessage({ id: jobId, width: id.width, height: id.height, buffer: id.data.buffer, labels: work, ignore: [], figBox: fb }, [id.data.buffer]);
     } catch (e) { pending.delete(jobId); reject(e); }
   });
 }

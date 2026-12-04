@@ -72,6 +72,10 @@ fausses formes -> il faut masquer les zones de texte avant d'ajuster les formes.
   - `src/vectorize.js` (pur, 12 tests), `src/vectorize.worker.js` (calcul hors fil principal), `src/redraw.js` (conversion box_2d -> pixels, 3 tests),
     bouton « Redessiné » activé automatiquement pour chaque schéma découpé, original toujours disponible, échec -> original conservé.
   - Mesuré sur PC (Chrome) : ~1,3 s par schéma ; rendu identique au prototype Python sur les 2 schémas de référence.
+- [x] **T6b — Redessin robuste aux boîtes imprécises du modèle** (retours iPhone : texte voisin dans le schéma, libellés dessinés ET écrits, chevauchements)
+  - locateText : l'encre de chaque libellé est retrouvée sur l'image (amas attribué au libellé qui le contient ; à égalité, plus petite boîte), lettres collées à un trait découpées ; texte propre posé sur la boîte mesurée.
+  - keepFigureClusters : groupes d'encre hors de la boîte du schéma écartés ; isForeignLabel : libellés à côté du dessin (paragraphes) non redessinés ; cadre du SVG resserré ; spreadLabels : textes qui se chevauchent écartés.
+  - Limites : les libellés « étrangers » ne sont pas encore remis dans la transcription ; un trait coupé sous un mot collé laisse un petit vide ; seuils (6 % / 50 %) à valider sur iPhone.
 - [ ] (ancien libellé T6) Port JavaScript du vectoriseur + intégration automatique
   - Critères : modules purs testés (seuillage, amincissement, ajustement) ; exécution sur iPhone en temps raisonnable
     (mesuré, avec indicateur de progression) ; lancé pour chaque schéma détecté ; en cas d'échec, l'original reste affiché.
