@@ -2,6 +2,7 @@
 // Une note garde sa photo d'origine ET la page recadrée envoyée à la transcription (les schémas sont redécoupés dedans).
 // `factory` : un IDBFactory (indexedDB dans le navigateur, un faux dans les tests).
 import { fold, makeSnippet } from "./snippet.js";
+import { newState, todayLocal } from "./srs.js";
 export const NOTE_TYPES = ["course", "exercise"];
 const MAX_NAME = 120;
 let lastStamp = 0; // horodatage strictement croissant : deux pages enregistrées dans la même milliseconde gardent leur ordre
@@ -19,20 +20,32 @@ function cleanName(s) {
 const byOrder = (a, b) => (a.order ?? a.created) - (b.order ?? b.created);
 const byName = (a, b) => a.name.localeCompare(b.name, "fr", { sensitivity: "base", numeric: true });
 
-export async function openLibrary(factory = globalThis.indexedDB, name = "kankre") {
+/**
+ * `today` : horloge injectée (jour local « AAAA-MM-JJ ») pour planifier les révisions ; défaut = jour du système.
+ * Versions de la base : 1 = matières, chapitres, notes, photos ; 2 = + `schedule` (planning de révision espacée, une ligne par page).
+ */
+export async function openLibrary(factory = globalThis.indexedDB, name = "kankre", { today = () => todayLocal() } = {}) {
   const db = await new Promise((resolve, reject) => {
-    const req = factory.open(name, 1);
-    req.onupgradeneeded = () => {
-      const d = req.result;
-      d.createObjectStore("subjects", { keyPath: "id" });
-      d.createObjectStore("chapters", { keyPath: "id" }).createIndex("subjectId", "subjectId");
-      d.createObjectStore("notes", { keyPath: "id" }).createIndex("chapterId", "chapterId");
-      d.createObjectStore("photos", { keyPath: "id" }); // photos à part : modifier le texte ne réécrit pas les images
+    const req = factory.open(name, 2);
+    req.onupgradeneeded = e => {
+      const d = req.result, tx = req.transaction; // tout se passe dans la transaction de mise à jour : tout ou rien
+      if (e.oldVersion < 1) {
+        d.createObjectStore("subjects", { keyPath: "id" });
+        d.createObjectStore("chapters", { keyPath: "id" }).createIndex("subjectId", "subjectId");
+        d.createObjectStore("notes", { keyPath: "id" }).createIndex("chapterId", "chapterId");
+        d.createObjectStore("photos", { keyPath: "id" }); // photos à part : modifier le texte ne réécrit pas les images
+      }
+      if (e.oldVersion < 2) {
+        const sched = d.createObjectStore("schedule", { keyPath: "id" }); // planning de révision, à part lui aussi
+        if (e.oldVersion >= 1) { // pages déjà enregistrées : première révision le lendemain de la mise à jour
+          tx.objectStore("notes").getAllKeys().onsuccess = ev => { for (const id of ev.target.result) sched.put({ id, ...newState(today()) }); };
+        }
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
-  });
-  const STORE = { subject: "subjects", chapter: "chapters", note: "notes" };
+    req.onblocked = () => reject(new Error("Mise à jour de la base bloquée : ferme les autres onglets ou fenêtres de KanKre, puis recharge."));
+  });  const STORE = { subject: "subjects", chapter: "chapters", note: "notes" };
   const run = async (stores, mode, fn) => { const tx = db.transaction(stores, mode); const out = await fn(tx); await done(tx); return out; };
 
   async function addSubject(name) {
@@ -52,11 +65,12 @@ export async function openLibrary(factory = globalThis.indexedDB, name = "kankre
   async function addNote({ chapterId, title, type, markdown, original, cropped }) {
     const t = cleanName(title);
     if (!NOTE_TYPES.includes(type)) throw new Error("Type de note inconnu.");
-    return run(["chapters", "notes", "photos"], "readwrite", async tx => {
+    return run(["chapters", "notes", "photos", "schedule"], "readwrite", async tx => {
       if (!(await wrap(tx.objectStore("chapters").get(chapterId)))) throw new Error("Chapitre introuvable.");
       const now = stamp(), rec = { id: newId(), chapterId, title: t, type, markdown: String(markdown ?? ""), created: now, order: now, updated: now };
       await wrap(tx.objectStore("notes").add(rec));
       await wrap(tx.objectStore("photos").add({ id: rec.id, original, cropped }));
+      await wrap(tx.objectStore("schedule").add({ id: rec.id, ...newState(today()) }));
       return rec.id;
     });
   }
@@ -94,8 +108,8 @@ export async function openLibrary(factory = globalThis.indexedDB, name = "kankre
   }
   async function remove(kind, id) {
     if (!STORE[kind]) throw new Error("Type d'élément inconnu.");
-    await run(["subjects", "chapters", "notes", "photos"], "readwrite", async tx => {
-      const delNote = async key => { await wrap(tx.objectStore("notes").delete(key)); await wrap(tx.objectStore("photos").delete(key)); };
+    await run(["subjects", "chapters", "notes", "photos", "schedule"], "readwrite", async tx => {
+      const delNote = async key => { await wrap(tx.objectStore("notes").delete(key)); await wrap(tx.objectStore("photos").delete(key)); await wrap(tx.objectStore("schedule").delete(key)); };
       const delNotesOf = async chapterId => { for (const key of await wrap(tx.objectStore("notes").index("chapterId").getAllKeys(chapterId))) await delNote(key); };
       const delChapter = async chapterId => { await delNotesOf(chapterId); await wrap(tx.objectStore("chapters").delete(chapterId)); };
       if (kind === "note") await delNote(id);
@@ -106,6 +120,8 @@ export async function openLibrary(factory = globalThis.indexedDB, name = "kankre
       }
     });
   }
+  /** Planning de révision d'une page ({ id, due, interval, ease, reps, lapses, last, prev? }) ou null. */
+  async function getSchedule(id) { return run(["schedule"], "readonly", async tx => (await wrap(tx.objectStore("schedule").get(id))) ?? null); }
   /** Monte (delta -1) ou descend (+1) une page d'un cran dans son chapitre en échangeant son rang avec sa voisine. false si déjà au bout. */
   async function moveNote(id, delta) {
     return run(["notes"], "readwrite", async tx => {
@@ -177,7 +193,7 @@ export async function openLibrary(factory = globalThis.indexedDB, name = "kankre
     const arr = k => (Array.isArray(data?.[k]) ? data[k] : []);
     const str = (v, what) => { if (typeof v !== "string" || !v || v.length > 200) throw new Error(`Identifiant invalide (${what}).`); return v; };
     const num = v => (Number.isFinite(v) ? v : Date.now());
-    return run(["subjects", "chapters", "notes", "photos"], "readwrite", async tx => {
+    return run(["subjects", "chapters", "notes", "photos", "schedule"], "readwrite", async tx => {
       const have = {};
       for (const s of ["subjects", "chapters", "notes"]) have[s] = new Set(await wrap(tx.objectStore(s).getAllKeys()));
       const subjects = [], chapters = [], notes = [], seenS = new Set(have.subjects), seenC = new Set(have.chapters);
@@ -203,11 +219,11 @@ export async function openLibrary(factory = globalThis.indexedDB, name = "kankre
       }
       for (const s of subjects) await wrap(tx.objectStore("subjects").add(s));
       for (const c of chapters) await wrap(tx.objectStore("chapters").add(c));
-      for (const n of notes) { await wrap(tx.objectStore("notes").add(n.rec)); await wrap(tx.objectStore("photos").add({ id: n.rec.id, original: n.original, cropped: n.cropped })); }
+      for (const n of notes) { await wrap(tx.objectStore("notes").add(n.rec)); await wrap(tx.objectStore("photos").add({ id: n.rec.id, original: n.original, cropped: n.cropped })); await wrap(tx.objectStore("schedule").add({ id: n.rec.id, ...newState(today()) })); }
       return { subjects: subjects.length, chapters: chapters.length, notes: notes.length, skipped };
     });
   }
-  return { addSubject, addChapter, addNote, getNote, updateNote, rename, remove, moveNote, reorderNotes, search, dump, restore, tree, close: () => db.close() };
+  return { addSubject, addChapter, addNote, getNote, updateNote, rename, remove, moveNote, reorderNotes, search, dump, restore, getSchedule, tree, close: () => db.close() };
 }
 // snippet : texte de l'extrait (chaîne) ; parts : mêmes morceaux avec le mot cherché marqué { text, bold } pour l'affichage
 const snippetOf = (md, words) => { const parts = makeSnippet(md, words); return { snippet: parts.map(p => p.text).join(""), parts }; };

@@ -229,6 +229,61 @@ describe("dump / restore (sauvegarde)", () => {
   });
 });
 
+describe("planning de révision : stockage et cycle de vie", () => {
+  const D = "2026-12-04";
+  const mk = async (f = new IDBFactory()) => {
+    const l = await openLibrary(f, "kankre", { today: () => D });
+    const m = await l.addSubject("M"), c = await l.addChapter(m, "C"), c2 = await l.addChapter(m, "C2");
+    const add = (chapterId, title) => l.addNote({ chapterId, title, type: "course", markdown: title, original: blob("o"), cropped: blob("c") });
+    return { l, m, c, c2, add };
+  };
+  it("une page créée est due le lendemain, état initial complet", async () => {
+    const { l, c, add } = await mk(); const id = await add(c, "p");
+    expect(await l.getSchedule(id)).toEqual({ id, due: "2026-12-05", interval: 0, ease: 2.5, reps: 0, lapses: 0, last: null });
+  });
+  it("getSchedule d'une page inconnue : null", async () => { const { l } = await mk(); expect(await l.getSchedule("nope")).toBeNull(); });
+  it("supprimer une page supprime son planning, pas celui des autres", async () => {
+    const { l, c, add } = await mk(); const a = await add(c, "a"), b = await add(c, "b");
+    await l.remove("note", a);
+    expect(await l.getSchedule(a)).toBeNull(); expect(await l.getSchedule(b)).not.toBeNull();
+  });
+  it("supprimer un chapitre ou une matière supprime les plannings de leurs pages", async () => {
+    const { l, m, c, c2, add } = await mk(); const a = await add(c, "a"), b = await add(c2, "b");
+    await l.remove("chapter", c); expect(await l.getSchedule(a)).toBeNull(); expect(await l.getSchedule(b)).not.toBeNull();
+    await l.remove("subject", m); expect(await l.getSchedule(b)).toBeNull();
+  });
+  it("déplacer une page vers un autre chapitre, la réordonner ou changer son texte conserve son planning", async () => {
+    const { l, c, c2, add } = await mk(); const a = await add(c, "a"), b = await add(c, "b"); const before = await l.getSchedule(a);
+    await l.updateNote(a, { chapterId: c2 }); await l.updateNote(a, { markdown: "nouveau" }); await l.moveNote(b, -1);
+    expect(await l.getSchedule(a)).toEqual(before);
+  });
+  it("migration v1 -> v2 : cours et photos intacts, pages existantes planifiées pour demain", async () => {
+    const f = new IDBFactory();
+    await new Promise((res, rej) => { // base telle que la version précédente de l'application la créait
+      const r = f.open("kankre", 1);
+      r.onupgradeneeded = () => { const d = r.result; d.createObjectStore("subjects", { keyPath: "id" }); d.createObjectStore("chapters", { keyPath: "id" }).createIndex("subjectId", "subjectId"); d.createObjectStore("notes", { keyPath: "id" }).createIndex("chapterId", "chapterId"); d.createObjectStore("photos", { keyPath: "id" }); };
+      r.onsuccess = () => {
+        const db = r.result, tx = db.transaction(["subjects", "chapters", "notes", "photos"], "readwrite");
+        tx.objectStore("subjects").add({ id: "s1", name: "Ancienne matière", created: 1 });
+        tx.objectStore("chapters").add({ id: "c1", subjectId: "s1", name: "Ancien chapitre", created: 2 });
+        for (const [id, t] of [["n1", "Page un"], ["n2", "Page deux"]]) { tx.objectStore("notes").add({ id, chapterId: "c1", title: t, type: "course", markdown: "# " + t, created: 3, order: 3, updated: 3 }); tx.objectStore("photos").add({ id, original: blob("orig-" + id), cropped: blob("crop-" + id) }); }
+        tx.oncomplete = () => { db.close(); res(); }; tx.onerror = () => rej(tx.error);
+      };
+      r.onerror = () => rej(r.error);
+    });
+    const l = await openLibrary(f, "kankre", { today: () => D });
+    const t = await l.tree();
+    expect(t[0].name).toBe("Ancienne matière"); expect(t[0].chapters[0].notes.map(n => n.title)).toEqual(["Page un", "Page deux"]);
+    const n1 = await l.getNote("n1"); expect(n1.markdown).toBe("# Page un"); expect(await n1.original.text()).toBe("orig-n1");
+    for (const id of ["n1", "n2"]) expect(await l.getSchedule(id)).toMatchObject({ due: "2026-12-05", interval: 0, reps: 0, last: null });
+  });
+  it("rouvrir une base déjà migrée ne replanifie rien", async () => {
+    const f = new IDBFactory(); const a = await mk(f); const id = await a.add(a.c, "p"); a.l.close();
+    const again = await openLibrary(f, "kankre", { today: () => "2027-06-01" });
+    expect((await again.getSchedule(id)).due).toBe("2026-12-05");
+  });
+});
+
 describe("suggestTitle", () => {
   it("prend le premier titre Markdown, sans la mise en forme", () => {
     expect(suggestTitle("intro\n\n## Chapter 8: *Premixed* Flames\ntexte")).toBe("Chapter 8: Premixed Flames");
