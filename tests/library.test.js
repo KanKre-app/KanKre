@@ -176,6 +176,7 @@ describe("recherche plein texte", () => {
     expect(r).toHaveLength(1); expect(r[0].path).toBe("Propulsion › Tuyères");
     const r2 = await lib.search("rarissime");
     expect(r2[0].snippet).toContain("rarissime");
+    expect(r2[0].parts.find(s => s.bold).text).toBe("rarissime");
   });
   it("requête vide : aucun résultat", async () => { expect(await lib.search("   ")).toEqual([]); });
 });

@@ -117,10 +117,9 @@ fausses formes -> il faut masquer les zones de texte avant d'ajuster les formes.
   - Corrigé : liste des modèles construite sans HTML (`new Option`) ; nom de modèle validé avant d'entrer dans l'adresse ; liens du texte transcrit en `target=_blank rel="noopener noreferrer"` ; `referrer: no-referrer`. 6 tests ajoutés.
   - Limites acceptées : GitHub Pages ne permet pas d'en-têtes HTTP (pas de `frame-ancestors`, la CSP est en `<meta>`) ; la clé reste lisible par tout script de l'origine (d'où l'assainissement) ; consigne cachée dans une photo (injection) = au pire un texte faux, jamais du code ; les photos partent chez Google en mode Cloud (selon les conditions du palier gratuit, elles peuvent servir à l'amélioration des modèles : à garder en tête pour des documents confidentiels).
 
-## Plus tard (retours utilisateur, ne pas faire maintenant)
-- [ ] Recherche : les matières/chapitres/pages de l'accueil ne doivent plus disparaître pendant la recherche ; les afficher en permanence **sous** le champ et les résultats (aujourd'hui `#library` est masqué tant que le champ n'est pas vide).
-- [ ] Recherche : l'extrait affiché est du Markdown brut (on voit les ``` , `$L_e`, etc.) ; l'afficher en texte lisible (retirer/convertir la syntaxe Markdown, formules comprises).
-- [ ] Recherche : mettre en **gras** le mot trouvé dans l'extrait.
+## Plus tard (retours utilisateur)
+- [x] Recherche : l'arborescence reste affichée sous le champ et les résultats ; extrait en texte lisible (blocs ``` et schémas retirés, formules simplifiées : `$L_e$` -> `L_e`) ; mot trouvé en gras (`src/snippet.js`, 13 tests ; e2e).
+- (aucun autre retour en attente)
 
 ## Process
 - [x] Dépôt git initialisé, un commit par tranche ; `.gitignore` protège photos, clés et `tests/*.md` ; poussée faite par l'utilisateur

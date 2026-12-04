@@ -1,6 +1,7 @@
 // Bibliothèque locale : matières > chapitres > notes (IndexedDB). Source de vérité des cours, sur l'appareil uniquement.
 // Une note garde sa photo d'origine ET la page recadrée envoyée à la transcription (les schémas sont redécoupés dedans).
 // `factory` : un IDBFactory (indexedDB dans le navigateur, un faux dans les tests).
+import { fold, makeSnippet } from "./snippet.js";
 export const NOTE_TYPES = ["course", "exercise"];
 const MAX_NAME = 120;
 let lastStamp = 0; // horodatage strictement croissant : deux pages enregistrées dans la même milliseconde gardent leur ordre
@@ -155,7 +156,7 @@ export async function openLibrary(factory = globalThis.indexedDB, name = "kankre
         if (!c || !s) continue;
         const body = fold(n.markdown || ""), hay = `${fold(s.name)} ${fold(c.name)} ${fold(n.title)} ${body}`;
         if (!words.every(w => hay.includes(w))) continue;
-        out.push({ noteId: n.id, chapterId: c.id, title: n.title, path: `${s.name} › ${c.name}`, snippet: snippet(n.markdown || "", body, words), order: s.name + c.name });
+        out.push({ noteId: n.id, chapterId: c.id, title: n.title, path: `${s.name} › ${c.name}`, ...snippetOf(n.markdown || "", words), order: s.name + c.name });
       }
       return out.sort((a, b) => a.order.localeCompare(b.order, "fr") || 0).map(({ order, ...r }) => r);
     });
@@ -208,14 +209,8 @@ export async function openLibrary(factory = globalThis.indexedDB, name = "kankre
   }
   return { addSubject, addChapter, addNote, getNote, updateNote, rename, remove, moveNote, reorderNotes, search, dump, restore, tree, close: () => db.close() };
 }
-// minuscules sans accents ; la longueur ne change pas (NFD puis suppression des diacritiques sur chaque caractère)
-const fold = s => [...String(s)].map(ch => ch.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()).join("");
-function snippet(text, folded, words) {
-  const hit = words.map(w => folded.indexOf(w)).filter(i => i >= 0).sort((a, b) => a - b)[0];
-  if (hit === undefined) return text.replace(/\s+/g, " ").trim().slice(0, 100);
-  const a = Math.max(0, hit - 40), flat = s => s.replace(/\s+/g, " ");
-  return (a ? "…" : "") + flat(text.slice(a, hit + 80)).trim() + (hit + 80 < text.length ? "…" : "");
-}
+// snippet : texte de l'extrait (chaîne) ; parts : mêmes morceaux avec le mot cherché marqué { text, bold } pour l'affichage
+const snippetOf = (md, words) => { const parts = makeSnippet(md, words); return { snippet: parts.map(p => p.text).join(""), parts }; };
 /** Titre proposé pour une note : premier titre Markdown du texte, sinon « Page du jj/mm/aaaa ». */
 export function suggestTitle(markdown, now = new Date()) {
   const m = /^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$/m.exec(String(markdown ?? "")) || /^\s*\*\*(.+?)\*\*\s*$/m.exec(String(markdown ?? ""));

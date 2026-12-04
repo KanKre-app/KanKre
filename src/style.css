@@ -111,3 +111,7 @@ textarea.md { width:100%; min-height:60vh; font:13px/1.45 ui-monospace, Menlo, m
 #search-results button { width:100%; text-align:left; display:flex; flex-direction:column; gap:2px; padding:10px 12px; margin-bottom:6px; border:1px solid var(--line, #ccd); border-radius:10px; background:var(--card, #fff); color:inherit; font:inherit; }
 #search-results small { opacity:.65; } #search-results span { opacity:.85; font-size:.9em; }
 #search-results .none { opacity:.65; padding:8px 2px; }
+
+#search-results span b { color:var(--accent); font-weight:700; }
+#search-results { margin-bottom:.8rem; padding-bottom:.4rem; border-bottom:1px dashed var(--line); }
+#search-results[hidden] { display:none; }

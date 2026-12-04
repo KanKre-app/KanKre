@@ -16,7 +16,7 @@ les scripts `npm run check:*` en sont le reflet. Ne jamais l'affaiblir pour fair
 | Dimension | Règle | Vérifié par | Exécuté |
 |-----------|-------|-------------|---------|
 | Socle | Aucune violation du socle sur le diff | `node scripts/floor-guard.mjs` | à chaque tâche, CI |
-| Tests | Tous verts (>= 156 tests unitaires) | `npm test` | fin de tâche, CI |
+| Tests | Tous verts (>= 169 tests unitaires) | `npm test` | fin de tâche, CI |
 | Test navigateur | Vert (parcours complet, hors ligne, CSP) | `node tests/e2e/run.mjs` (après `npm run build`) | avant de pousser (`npm run check:full`), pas en CI : il utilise le Chrome de cette machine |
 | Couverture | Lignes (unitaire) >= 57.7 % (référence 58.2 % moins 0.5 de tolérance) | `vitest run --coverage` + `node scripts/check-coverage.mjs` | fin de tâche, CI |
 | Sécurité : dépendances | Rien de niveau high ou plus | `npm audit --audit-level=high` | CI |
@@ -36,7 +36,7 @@ Période d'avertissement : jusqu'au 2026-12-18, un recul de couverture est signa
 |----------|-------------|-----------|
 | Couverture du projet (lignes) | 58.2 % | ne doit pas baisser |
 | Couverture du projet (instructions) | 62.5 % | ne doit pas baisser |
-| Tests unitaires | 156 | ne doivent pas diminuer |
+| Tests unitaires | 169 | ne doivent pas diminuer |
 
 ## Hors périmètre (décision, pas oubli)
 

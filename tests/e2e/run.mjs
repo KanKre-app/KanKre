@@ -338,13 +338,17 @@ try {
   await page.waitForSelector("#search");
   await page.type("#search", word.toUpperCase());
   await page.waitForFunction(() => !document.getElementById("search-results").hidden && document.querySelector("#search-results button"), { timeout: 8000 });
-  check(await page.$eval("#library", e => e.hidden), "T10 : pendant la recherche, l'arborescence est masquée");
+  check(await page.$eval("#library", e => !e.hidden && !!e.querySelector(".lib-subject")), "T10 : pendant la recherche, l'arborescence reste affichée sous les résultats");
+  check(await page.evaluate(() => { const r = document.getElementById("search-results"), l = document.getElementById("library"); return !!(r.compareDocumentPosition(l) & Node.DOCUMENT_POSITION_FOLLOWING); }), "T10 : les résultats sont au-dessus de l'arborescence");
+  const snip = await page.$eval("#search-results button span", s => ({ text: s.textContent, bold: [...s.querySelectorAll("b")].map(b => b.textContent.toLowerCase()) }));
+  check(!/```|\$|^#|box:|\*\*/.test(snip.text) && snip.bold.length > 0 && snip.bold.every(b => b === word.toLowerCase()), `T10 : extrait lisible, mot en gras (« ${snip.text.slice(0, 60)}… », gras : ${snip.bold.join(",")})`);
   await page.evaluate(() => document.querySelector("#search-results button").click());
   await page.waitForFunction(() => document.querySelectorAll(".page[data-note-id]").length === 1, { timeout: 20000 });
   check(true, `T10 : un résultat de recherche (« ${word} ») ouvre la page correspondante`);
   await page.evaluate(() => document.querySelector(".page-bar button[aria-label=Accueil]").click());
   await page.evaluate(() => { const s = document.getElementById("search"); s.value = ""; s.dispatchEvent(new Event("input")); });
   await page.waitForFunction(() => document.getElementById("search-results").hidden && !document.getElementById("library").hidden, { timeout: 8000 });
+  check(await page.evaluate(() => !!document.querySelector("#library .lib-subject")), "T10 : l'arborescence est toujours là une fois la recherche effacée");
   check(true, "T10 : effacer la recherche ré-affiche la bibliothèque");
   // T11 : export ZIP, suppression de tout, puis import
   await page.evaluate(() => document.getElementById("btn-settings").click());

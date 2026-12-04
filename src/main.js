@@ -321,11 +321,12 @@ window.addEventListener("scroll", () => {
         const q = $("search").value, seq = ++searchSeq, box = $("search-results");
         const res = q.trim() ? await lib.search(q) : null;
         if (seq !== searchSeq) return; // une frappe plus récente a pris le relais
-        box.hidden = !res; $("library").hidden = !!res;
+        box.hidden = !res; // l'arborescence reste affichée sous les résultats
         if (!res) return;
         box.replaceChildren(...(res.length ? res.map(r => {
           const li = document.createElement("li"), b = document.createElement("button"), t = document.createElement("strong"), p = document.createElement("small"), s = document.createElement("span");
-          b.type = "button"; t.textContent = r.title; p.textContent = r.path; s.textContent = r.snippet;
+          b.type = "button"; t.textContent = r.title; p.textContent = r.path;
+          s.append(...r.parts.map(seg => { if (!seg.bold) return document.createTextNode(seg.text); const m = document.createElement("b"); m.textContent = seg.text; return m; })); // jamais du HTML
           b.append(t, p, s); b.onclick = () => openChapter(r.chapterId, r.noteId); li.append(b); return li;
         }) : [Object.assign(document.createElement("li"), { textContent: "Aucun résultat.", className: "none" })]));
       }, 150);
