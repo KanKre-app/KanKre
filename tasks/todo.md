@@ -166,3 +166,51 @@ fausses formes -> il faut masquer les zones de texte avant d'ajuster les formes.
 
 ### Checkpoint D2 (fonction complète)
 - [x] Parcours réel : photo -> page enregistrée -> due le lendemain -> révision -> note -> prochaine date ; sauvegarde/import avec planning ; à valider par l'utilisateur sur iPhone.
+
+## Phase E — Refonte UI/UX (spec : `SPEC-ui.md`, plan : `tasks/plan.md`)
+
+- [ ] **U1 — Fondations : jetons clair/sombre, polices embarquées, base** (M)
+  - Acceptance : `src/tokens.css` (couleurs sémantiques, espacements 4/8, rayons, durées) ; deux thèmes via `prefers-color-scheme` ; polices Crimson Pro + Atkinson Hyperlegible embarquées (≤ 250 Ko) ; corps 17 px / interligne 1,5 ; focus visible global ; `prefers-reduced-motion` ; `DESIGN.md` ; `theme-color` par thème.
+  - Verify : test unitaire de contraste des jetons (deux thèmes) ; e2e thème clair/sombre et aucune requête externe ; `npm audit` ; `check:task`.
+  - Files : `package.json`, `src/tokens.css`, `src/style.css`, `index.html`, `DESIGN.md`, `tests/design.test.js`, `tests/e2e/run.mjs`.
+- [ ] **U2 — Icônes SVG et composants communs** (M)
+  - Acceptance : jeu d'icônes complété (appareil photo, réglages, crayon, corbeille, plus, haut, bas, retour, coche, chevron) ; boutons (principal, secondaire, discret, danger), cartes, champs, dialogues, messages : un style chacun, états appui/focus/désactivé, clair et sombre ; zones ≥ 44 px.
+  - Verify : test unitaire (icônes : noms, `aria-hidden`/`aria-label`, aucune donnée utilisateur) ; e2e zones tactiles ; `check:task`.
+  - Files : `src/icons.js`, `src/style.css`, `tests/`.
+  - Dépend de : U1.
+- [ ] **U3 — Navigation : en-tête et barre d'onglets en bas** (S)
+  - Acceptance : barre d'onglets en bas (Mes cours, Réviser + pastille) sur les deux écrans de premier niveau, absente ailleurs ; marge de sécurité ; contenu jamais masqué ; en-tête sobre avec réglages en icône 44 px.
+  - Verify : e2e (barre visible/masquée selon l'écran, safe-area, 375 px sans défilement horizontal) ; captures ; `check:task`.
+  - Files : `index.html`, `src/main.js`, `src/style.css`, `tests/e2e/run.mjs`.
+  - Dépend de : U2.
+
+### Checkpoint E1 (fondations et navigation)
+- [ ] Tests verts, captures clair/sombre validées par l'utilisateur, aucune régression.
+
+- [ ] **U4 — Accueil et bibliothèque** (M)
+  - Acceptance : action « Photographier / importer » mise en avant ; recherche et résultats ; arborescence en cartes ; actions en icônes 44 px (plus d'emoji ni de ▲▼✎) ; état vide soigné ; glisser-déposer inchangé.
+  - Verify : unitaire (library-ui) + e2e (bibliothèque, recherche, tri) ; captures ; `check:task`.
+  - Files : `index.html`, `src/library-ui.js`, `src/style.css`, tests.
+  - Dépend de : U3.
+- [ ] **U5 — Lecture d'une page et d'un chapitre** (M)
+  - Acceptance : barre d'icônes harmonisée ; onglets Transcription/Image/Markdown clairs ; rendu des notes relié aux jetons (clair/sombre, surlignage et soulignement lisibles) ; indicateur de page ; largeur de lecture bornée.
+  - Verify : e2e (rendu en sombre : contraste du texte des notes) ; captures ; `check:task`.
+  - Files : `src/page-view.js`, `src/style.css`, `src/render.js` (styles uniquement), tests.
+  - Dépend de : U4.
+- [ ] **U6 — Révision** (S)
+  - Acceptance : liste du jour et séance sur les composants communs ; notes 1–5 en contrôle segmenté ≥ 44 px ; états vide, en avance et terminé soignés ; pastille accessible.
+  - Verify : unitaire (review-ui, review-session adaptés sans retirer d'assertion) + e2e ; captures ; `check:task`.
+  - Files : `src/review-ui.js`, `src/review-session.js`, `src/style.css`, tests.
+  - Dépend de : U4.
+- [ ] **U7 — Photo, recadrage et réglages** (M)
+  - Acceptance : barre d'actions claire ; poignées de coins grandes et visibles (clair/sombre) ; messages d'état cohérents ; boîtes « Enregistrer » et « Réglages » sur les composants communs.
+  - Verify : e2e (recadrage automatique et manuel inchangés) ; captures ; `check:task`.
+  - Files : `index.html`, `src/main.js`, `src/style.css`, tests.
+  - Dépend de : U2.
+
+### Checkpoint E2 (tous les écrans)
+- [ ] Parcours complet validé sur iPhone en clair et en sombre.
+
+- [ ] **U8 — Clôture** (S)
+  - Acceptance : audit global (contrastes, zones tactiles, focus, mouvement réduit, aucun emoji-icône) ; polices précachées hors ligne ; `SPEC-ui.md` -> `implemented` et plié dans `SPEC.md` ; `tasks/*` à jour ; revue de sécurité rapide (aucun nouveau HTML interprété) ; `npm run check:full` vert.
+  - Dépend de : U5, U6, U7.

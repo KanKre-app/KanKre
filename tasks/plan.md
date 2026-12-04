@@ -93,3 +93,33 @@ R1 (pur) -> R2 (stockage, migration) -> R3 (dues, notation) -> checkpoint D1 -> 
 
 ## Questions ouvertes
 Aucune (réponses de l'utilisateur dans la spec).
+
+# Plan — Refonte UI/UX
+
+Spec : `SPEC-ui.md` (approuvée). Tâches et critères : `tasks/todo.md`, Phase E (U1 à U8).
+
+## Aperçu
+Donner à KanKre un style sobre et académique, clair/sombre selon l'iPhone, sans changer son comportement. On pose d'abord les fondations (jetons, polices, composants), puis on reprend les écrans un par un, dans l'ordre voulu : accueil et bibliothèque, lecture, révision, photo et recadrage.
+
+## Décisions d'architecture
+- **Jetons d'abord** (`src/tokens.css`) : toutes les couleurs, tailles, espacements, rayons et durées sont des variables sémantiques ; aucun composant n'a de valeur en dur. Le thème sombre ne redéfinit que les jetons.
+- **Polices** : `@fontsource/crimson-pro` et `@fontsource/atkinson-hyperlegible` (devDependencies, build uniquement), seulement les graisses et sous-ensembles utiles (latin, latin étendu) ; Vite les embarque et le service worker les précache (hors ligne). Aucun appel externe, CSP inchangée.
+- **Icônes** : un seul jeu SVG dans `src/icons.js` (déjà existant), complété ; aucune dépendance de plus.
+- **Tranches verticales** : chaque tâche livre un écran complet (HTML + CSS + tests) en clair ET sombre, jamais « tout le CSS » puis « tout le HTML ».
+- **Tests de design mesurables** : contraste calculé depuis les jetons (unitaire), thème / zones tactiles / mouvement réduit / hors ligne (navigateur). Le jugement esthétique passe par des captures (clair/sombre, 375 px) que tu valides.
+- **Pas de changement de comportement** : les tests existants ne sont adaptés que pour les sélecteurs qui changent, sans retirer d'assertion (floor-guard).
+
+## Ordre et dépendances
+U1 (fondations) -> U2 (icônes et composants) -> U3 (navigation) -> checkpoint E1 -> U4 (accueil, bibliothèque) -> U5 (lecture) -> U6 (révision) -> U7 (photo, recadrage) -> checkpoint E2 -> U8 (clôture).
+
+## Risques
+| Risque | Impact | Mitigation |
+|---|---|---|
+| Régression visuelle ou fonctionnelle sur iPhone, invisible en test | Moyen | Captures clair/sombre à 375 px à chaque tâche ; e2e étendu ; validation de l'utilisateur aux checkpoints E1 et E2 |
+| Polices trop lourdes ou non précachées (hors ligne cassé) | Moyen | Plafond 250 Ko testé, sous-ensembles latin ; test hors ligne dans l'e2e |
+| Contrastes insuffisants dans l'un des thèmes | Moyen | Test unitaire sur les jetons, mesure sur les écrans en e2e |
+| Anciennes feuilles de style en cache (service worker) | Faible | Le SW versionne par empreinte du build ; rechargement signalé comme pour la révision |
+| Nouvelle dépendance | Faible | Deux paquets de polices, devDependencies, audit `npm audit` à chaque tâche |
+
+## Questions ouvertes
+Aucune (réponses de l'utilisateur dans la spec).
