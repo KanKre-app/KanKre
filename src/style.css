@@ -194,3 +194,19 @@ summary::marker { color:var(--text-muted); }
 .empty svg { width:3rem; height:3rem; stroke-width:1.5; margin-bottom:var(--space-2); }
 .empty p { margin:var(--space-1) 0; }
 .add-page { display:flex; align-items:center; justify-content:center; gap:var(--space-2); font-weight:700; }
+/* Lecture d'une page et d'un chapitre */
+#chapter-title { font:600 1.4rem/1.25 var(--font-title); color:var(--text); margin:var(--space-2) 0 var(--space-3); }
+#screen-pages { max-width:46rem; margin:0 auto; }
+.page { border-bottom:1px solid var(--line); }
+.page-bar { background:var(--bg); gap:var(--space-1); padding:var(--space-1) 0; flex-wrap:nowrap; overflow-x:auto; }
+.page-bar .ib { border-color:transparent; background:transparent; color:var(--text-muted); flex:none; }
+.page-bar .ib.tab.on { background:var(--text); color:var(--bg); }
+.page-bar .ib.done { color:var(--ok); }
+.pnum { font-size:.875rem; font-weight:700; white-space:nowrap; }
+.tabpane { background:var(--surface); border-radius:var(--radius-lg); padding:var(--space-4) var(--space-4) var(--space-5); }
+.tabpane.note { box-shadow:0 1px 0 var(--line); }
+textarea#md, textarea.md { background:var(--surface); color:var(--text); font-family:var(--font-mono); border:0; border-radius:var(--radius-lg); min-height:60vh; }
+.note { font-size:1.0625rem; line-height:1.65; }
+#page-indicator { font-weight:700; }
+.fig-bar { margin:var(--space-2) 0; }
+.fig-bar button { min-height:var(--tap); }

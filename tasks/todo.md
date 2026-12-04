@@ -192,7 +192,7 @@ fausses formes -> il faut masquer les zones de texte avant d'ajuster les formes.
   - Verify : unitaire (library-ui) + e2e (bibliothèque, recherche, tri) ; captures ; `check:task`.
   - Files : `index.html`, `src/library-ui.js`, `src/style.css`, tests.
   - Dépend de : U3.
-- [ ] **U5 — Lecture d'une page et d'un chapitre** (M)
+- [x] **U5 — Lecture d'une page et d'un chapitre** (M)
   - Acceptance : barre d'icônes harmonisée ; onglets Transcription/Image/Markdown clairs ; rendu des notes relié aux jetons (clair/sombre, surlignage et soulignement lisibles) ; indicateur de page ; largeur de lecture bornée.
   - Verify : e2e (rendu en sombre : contraste du texte des notes) ; captures ; `check:task`.
   - Files : `src/page-view.js`, `src/style.css`, `src/render.js` (styles uniquement), tests.

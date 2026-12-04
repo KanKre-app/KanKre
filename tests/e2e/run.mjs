@@ -484,7 +484,20 @@ try {
   check(await page.evaluate(() => !/[▲▼✎🗑＋📷⚙←✓]/u.test(document.getElementById("screen-home").innerText) && document.querySelectorAll("#screen-home svg[aria-hidden=true]").length >= 5), "U4 : l'accueil et la bibliothèque n'utilisent plus d'emoji, seulement des icônes SVG");
   check(await page.evaluate(() => document.getElementById("btn-settings").querySelector("svg") && !/[⚙︎]/.test(document.getElementById("btn-settings").textContent)), "U3 : le bouton Réglages est une icône SVG");
   await page.evaluate(() => document.getElementById("tab-courses").click());
-  await page.setViewport({ width: 800, height: 600 });  // T10 : hors ligne — le service worker sert l'application sans réseau
+  await page.setViewport({ width: 800, height: 600 });  // U5 : lecture d'un chapitre en thème sombre : le texte des notes reste lisible (≥ 4,5:1)
+  await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "dark" }]);
+  await page.evaluate(() => { document.getElementById("tab-courses").click(); document.querySelectorAll("#library details").forEach(d => { d.open = true; }); document.querySelector("#library .lib-open").click(); });
+  await page.waitForSelector("#pages .page .note", { timeout: 10000 });
+  const read = await page.evaluate(() => {
+    const solid = e => { for (let n = e; n; n = n.parentElement) { const c = getComputedStyle(n).backgroundColor; if (c && c !== "rgba(0, 0, 0, 0)" && c !== "transparent") return c; } return getComputedStyle(document.body).backgroundColor; };
+    const els = [...document.querySelectorAll("#pages .note, #pages .note h1, #pages .note h2, #pages .note h3, #pages .note strong, #pages .note p, #pages .tabpane textarea, #chapter-title, #pages .pnum")];
+    return els.filter(e => e.offsetParent !== null && e.textContent.trim()).map(e => ({ tag: e.tagName, fg: getComputedStyle(e).color, bg: solid(e) }));
+  });
+  const badRead = read.filter(r => ratioOf(r.fg, r.bg) < 4.5);
+  check(read.length >= 2 && badRead.length === 0, `U5 : lecture en sombre, contraste ≥ 4,5:1 sur ${read.length} éléments` + (badRead.length ? " : " + JSON.stringify(badRead.slice(0, 3)) : ""));
+  check(await page.evaluate(() => getComputedStyle(document.getElementById("chapter-title")).fontFamily.includes("Crimson Pro") && document.getElementById("tabs").hidden), "U5 : titre de chapitre en Crimson Pro, onglets du bas masqués pendant la lecture");
+  await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "light" }]);
+  await page.evaluate(() => { const h = document.querySelector(".page-bar button[aria-label=Accueil]"); if (h) h.click(); });  // T10 : hors ligne — le service worker sert l'application sans réseau
   await page.waitForFunction(() => navigator.serviceWorker.controller, { timeout: 20000 }).catch(() => {});
   if (!(await page.evaluate(() => !!navigator.serviceWorker.controller))) { await page.reload({ waitUntil: "networkidle0" }); await page.waitForFunction(() => navigator.serviceWorker.controller, { timeout: 20000 }).catch(() => {}); }
   check(await page.evaluate(() => !!navigator.serviceWorker.controller), "T10 : le service worker contrôle la page");
