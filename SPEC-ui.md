@@ -1,6 +1,6 @@
 # Spec Delta: Refonte UI/UX (niveau professionnel, sobre et académique)
 
-Status: approved (plan : tasks/plan.md, section « Refonte UI/UX »)
+Status: implemented (replié dans SPEC.md, section « Refonte UI/UX »)
 
 Spec d'origine : `SPEC.md`. Aucune fonction nouvelle : on change l'apparence, l'ergonomie et l'accessibilité, pas le comportement. Un seul cycle plan → tâches → code. Références de design : skill `ui-ux-pro-max` (recommandations, jamais des ordres : tes décisions et `CONSTRAINTS.md` priment).
 

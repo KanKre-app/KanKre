@@ -514,6 +514,7 @@ try {
     await page.waitForSelector("#btn-settings", { timeout: 10000 });
     check(await page.evaluate(() => !!document.getElementById("screen-home") && document.querySelector("h1").textContent === "KanKre"), "T10 : l'application se recharge sans réseau");
     check(await page.evaluate(() => JSON.parse(localStorage.getItem("kankre.settings")).apiKey === "AIza-persist-test"), "T10 : les données locales sont intactes hors ligne");
+    check(await page.evaluate(async () => { await document.fonts.load('600 20px "Crimson Pro"'); await document.fonts.load('700 17px "Atkinson Hyperlegible"'); return document.fonts.check('600 20px "Crimson Pro"') && document.fonts.check('700 17px "Atkinson Hyperlegible"'); }), "U8 : les polices embarquées se chargent hors ligne");
     await page.evaluate(() => document.getElementById("tab-review").click());
     await page.waitForFunction(() => document.querySelector("#review-list .review-card, #review-list .review-empty"), { timeout: 10000 });
     check(await page.evaluate(() => !document.getElementById("screen-review").hidden && document.getElementById("review-list").textContent.trim().length > 0), "R7 : l'onglet Réviser fonctionne hors ligne");

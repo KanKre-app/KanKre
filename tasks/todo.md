@@ -211,6 +211,6 @@ fausses formes -> il faut masquer les zones de texte avant d'ajuster les formes.
 ### Checkpoint E2 (tous les écrans)
 - [x] Parcours complet validé sur iPhone en clair et en sombre.
 
-- [ ] **U8 — Clôture** (S)
+- [x] **U8 — Clôture** (S)
   - Acceptance : audit global (contrastes, zones tactiles, focus, mouvement réduit, aucun emoji-icône) ; polices précachées hors ligne ; `SPEC-ui.md` -> `implemented` et plié dans `SPEC.md` ; `tasks/*` à jour ; revue de sécurité rapide (aucun nouveau HTML interprété) ; `npm run check:full` vert.
   - Dépend de : U5, U6, U7.

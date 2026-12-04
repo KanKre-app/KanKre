@@ -74,6 +74,12 @@ l'utilisateur restitue de tête, « Révéler les pages » affiche les pages, pu
 en jours entiers, intervalle plafonné à 365 jours, calcul pur dans `src/srs.js`. Données : table IndexedDB `schedule` (base v2, migration sans toucher aux
 autres tables), incluse dans la sauvegarde ZIP (champ facultatif `schedule`). Écart avec la spec delta : à la dernière note, la séance affiche « Chapitre terminé »
 avec un bouton « Retour à la liste » au lieu de revenir seule (pour pouvoir corriger la dernière note).
+## Refonte UI/UX (sobre et académique, clair/sombre)
+
+Livrée après la révision espacée (détail et décisions : `SPEC-ui.md`, règles : `DESIGN.md`). Style « cahier propre » : jetons de design (`src/tokens.css`), thème clair et sombre selon l'iPhone,
+polices Crimson Pro (titres) et Atkinson Hyperlegible (texte) embarquées, un seul accent rouge, icônes SVG uniques (plus d'emoji), barre d'onglets en bas (Mes cours, Réviser),
+zones tactiles ≥ 44 px, focus visible, mouvement réduit respecté. Aucun changement de comportement. Contrôles automatiques : contrastes des deux thèmes (`tests/design.test.js`),
+thèmes, polices hors ligne, zones tactiles, boîtes de dialogue à 375 px (`tests/e2e/run.mjs`).
 ## Avancement
 - [x] Tranche 1 : photo -> recadrage 4 coins + perspective -> transcription Cloud -> rendu (Markdown, KaTeX, Mermaid, SVG assaini).
       Testée en navigateur (Chrome, vraie photo 7314x10082) avec API simulée ; PAS encore testée avec la vraie API depuis
