@@ -124,4 +124,4 @@ fausses formes -> il faut masquer les zones de texte avant d'ajuster les formes.
 
 ## Process
 - [x] Dépôt git initialisé, un commit par tranche ; `.gitignore` protège photos, clés et `tests/*.md` ; poussée faite par l'utilisateur
-- [ ] `CONSTRAINTS.md` : niveau de qualité écrit (tests, accessibilité, performance) via le skill constraint-driven-development
+- [x] `CONSTRAINTS.md` (socle, couverture en cliquet 58.2 %, `npm audit`, gitleaks en CI ; accessibilité et performance écartées) + `scripts/floor-guard.mjs`, `scripts/check-coverage.mjs`, `npm run check:fast|task|full`, `CLAUDE.md`. À vérifier au premier push : l'action gitleaks tourne bien en CI (non testable en local).
