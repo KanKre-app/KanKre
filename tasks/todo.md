@@ -80,27 +80,30 @@ fausses formes -> il faut masquer les zones de texte avant d'ajuster les formes.
   - Le texte manuscrit du schéma est repassé comme le dessin ; plus de libellés tapés (donc plus de superposition ni de placement). Retiré : locateText, spreadLabels, isForeignLabel, labelColor.
   - Texte du cours voisin (« Step 1 »…) : keepFigureClusters ne garde que les groupes d'encre en majorité dans la boîte du schéma OU dans la boîte (agrandie de 30 px) d'un de ses libellés ; le cadre du SVG est resserré sur ce qui reste. Original inchangé.
   - Limite : un élément du dessin isolé (> 41 px) hors boîte et hors libellés serait perdu ; l'original reste disponible.
-- [ ] (ancien libellé T6) Port JavaScript du vectoriseur + intégration automatique
-  - Critères : modules purs testés (seuillage, amincissement, ajustement) ; exécution sur iPhone en temps raisonnable
-    (mesuré, avec indicateur de progression) ; lancé pour chaque schéma détecté ; en cas d'échec, l'original reste affiché.
-  - Dépendances : T5 validé. Taille : L -> à redécouper après T5.
-- [ ] **T7 — Évaluation par l'utilisateur sur iPhone** (page de référence « Chapter 8 », 2 schémas)
+- [x] **T7 — Évaluation par l'utilisateur sur iPhone** (faite par itérations : essais iPhone successifs sur « Chapter 8 », schémas 1 à 3, retours intégrés en T6b/T6c/T9c)
 
 ### Checkpoint B
-- [ ] Schémas de la page de référence fidèles et lisibles, OU décision de s'en tenir à l'original + libellés.
+- [x] Schémas fidèles et lisibles (repassés à l'encre, original toujours disponible) ; petits traits parasites de quadrillage laissés de côté par l'utilisateur.
 
 ## Phase C — Produit (ordre à confirmer après B)
 
-- [~] T8 (fait en local : manifeste, icônes, workflow Pages `.github/workflows/pages.yml` ; reste : créer le dépôt KanKre-app/KanKre, pousser, activer Pages > Source « GitHub Actions », installer sur l'iPhone) — Dépôt GitHub sous le compte **KanKre-app** (créé par l'utilisateur) + déploiement GitHub Pages + installation sur l'écran d'accueil (PWA, manifeste, icône)
+- [x] T8 (fait : dépôt KanKre-app/KanKre, déploiement Pages par `.github/workflows/pages.yml` — les tests tournent avant le build —, installé sur l'iPhone) — Dépôt GitHub sous le compte **KanKre-app** (créé par l'utilisateur) + déploiement GitHub Pages + installation sur l'écran d'accueil (PWA, manifeste, icône)
 - [x] T9 (fait ; à valider sur iPhone) — Stockage IndexedDB : matières > chapitres > notes (exercices = type de note), photo originale conservée
-- [x] **T9b — Pages à la suite dans un chapitre** (défilement, barre d'icônes par page, indicateur « Page n / N » 2 s, ajout de page au chapitre ; à valider sur iPhone)`n- [x] **T9c — Couleurs pâles (vert) + suppression d'une page + réordonnancement** (à valider sur iPhone ; limite : partie très pâle du trait vert de `schema3` encore en noir)
-- [x] **T10 — Hors ligne (service worker, pré-cache du build) + recherche plein texte** (à valider sur iPhone : installer, couper le réseau, relancer)
-- [ ] T11 — Export / import ZIP
+- [x] **T9b — Pages à la suite dans un chapitre** (défilement, barre d'icônes par page, indicateur « Page n / N » 2 s, ajout de page au chapitre ; à valider sur iPhone)
+- [x] **T9c — Couleurs pâles (vert) + suppression d'une page + réordonnancement** (à valider sur iPhone)
+  - Couleurs : couleur d'un trait mesurée sur la moyenne locale et par rapport au « noir » de la photo (encre pâle, vert/bleu fin) ; une teinte à peine différente du noir n'est plus une couche. Limite : partie très pâle du trait vert de `schema3` encore en noir.
+  - Suppression : corbeille dans la barre de chaque page (confirmation, photos supprimées, renumérotation, retour à l'accueil si dernière page).
+  - Ordre : ▲ ▼ et **appui long + glisser-déposer** dans la bibliothèque (`moveNote`, `reorderNotes`, `src/sortable.js`) ; champ `order` par page.
+- [x] **T10 — Hors ligne + recherche plein texte** (à valider sur iPhone : ouvrir en ligne, mode avion, relancer)
+  - Service worker `sw.js` généré au build (`vite.config.js` + `src/sw.template.js`) : pré-cache de tout le build, version = empreinte des fichiers, ancien cache supprimé ; seule l'origine de l'app est servie (Gemini jamais en cache). Absent en développement.
+  - Recherche (`lib.search`) : titre, texte, chapitre, matière ; sans accents ni casse ; tous les mots ; extrait + chemin ; champ au-dessus de la bibliothèque.
+  - Pas de recherche sur le texte des schémas (repassés à l'encre, aucun texte tapé).
+- [ ] T11 — Export / import ZIP (recommandé ensuite : sauvegarde des cours, iOS peut purger le stockage)
 - [ ] T12 — Moteur Local (mesurer d'abord la faisabilité sur iPhone ; le vectoriseur de T5/T6 en fait partie)
 - [ ] T13 — Détection automatique des bords de la page (même brique d'extraction d'encre/contours)
 - [ ] T14 — Mise en forme fidèle du manuscrit (reportée par l'utilisateur)
 - [ ] T15 — Revue de sécurité (clé API, XSS, CSP) et revue de code avant publication
 
 ## Process
-- [ ] `git init` + premier commit propre (le `.gitignore` protège déjà photos et clés)
+- [x] Dépôt git initialisé, un commit par tranche ; `.gitignore` protège photos, clés et `tests/*.md` ; poussée faite par l'utilisateur
 - [ ] `CONSTRAINTS.md` : niveau de qualité écrit (tests, accessibilité, performance) via le skill constraint-driven-development
