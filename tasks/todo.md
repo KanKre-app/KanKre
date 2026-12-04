@@ -98,7 +98,10 @@ fausses formes -> il faut masquer les zones de texte avant d'ajuster les formes.
   - Service worker `sw.js` généré au build (`vite.config.js` + `src/sw.template.js`) : pré-cache de tout le build, version = empreinte des fichiers, ancien cache supprimé ; seule l'origine de l'app est servie (Gemini jamais en cache). Absent en développement.
   - Recherche (`lib.search`) : titre, texte, chapitre, matière ; sans accents ni casse ; tous les mots ; extrait + chemin ; champ au-dessus de la bibliothèque.
   - Pas de recherche sur le texte des schémas (repassés à l'encre, aucun texte tapé).
-- [ ] T11 — Export / import ZIP (recommandé ensuite : sauvegarde des cours, iOS peut purger le stockage)
+- [x] **T11 — Export / import ZIP** (réglages > Sauvegarde ; à valider sur iPhone : « Enregistrer le fichier » puis Fichiers/partage)
+  - ZIP : `kankre.json` (inventaire, seul fichier lu à l'import) + `Matière/Chapitre/01 - Titre.md` lisibles + `photos/` (original et page recadrée). Jamais de réglages ni de clé API.
+  - Import : fusion par identifiants (relancer ne duplique rien), tout validé avant écriture (une erreur n'écrit rien), tailles bornées, types d'image restreints (jpeg/png/webp).
+  - Limite : le ZIP se construit en mémoire (une bibliothèque de plusieurs centaines de Mo peut être lourde sur iPhone) ; une photo de téléphone pèse ~15 Mo.
 - [ ] T12 — Moteur Local (mesurer d'abord la faisabilité sur iPhone ; le vectoriseur de T5/T6 en fait partie)
 - [ ] T13 — Détection automatique des bords de la page (même brique d'extraction d'encre/contours)
 - [ ] T14 — Mise en forme fidèle du manuscrit (reportée par l'utilisateur)

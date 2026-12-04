@@ -2,12 +2,12 @@
 
 Spec source : `SPEC.md`. Tâches détaillées : `tasks/todo.md`.
 
-## État actuel (après T10)
+## État actuel (après T11)
 Fait et déployé sur GitHub Pages (KanKre-app/KanKre) : photo -> recadrage -> transcription Gemini -> rendu ; schémas repassés à
 l'encre en couleurs fidèles (noir/rouge/vert/bleu, encre pâle comprise) avec l'original toujours disponible ; bibliothèque
 matières > chapitres > pages (IndexedDB, autosave, suppression, ordre par ▲▼ ou appui long + glisser) ; chapitre en pages
-défilantes avec barre d'icônes et indicateur de page ; hors ligne (service worker) ; recherche plein texte.
-Reste : T11 export/import ZIP, T12 moteur Local, T13 bords automatiques, T14 mise en forme du manuscrit (reportée), T15 revue de
+défilantes avec barre d'icônes et indicateur de page ; hors ligne (service worker) ; recherche plein texte ; sauvegarde/restauration ZIP.
+Reste : T12 moteur Local, T13 bords automatiques, T14 mise en forme du manuscrit (reportée), T15 revue de
 sécurité, `CONSTRAINTS.md`. Les sections « Diagnostic » et « Décisions » ci-dessous sont l'historique des choix.
 
 ## État (fin de la tranche 1)
@@ -45,7 +45,7 @@ sur iPhone. Retours utilisateur après essai iPhone :
 ## Phases
 - **A — Corrections demandées** (T1, T2).
 - **B — Schémas lisibles** (T3 à T7), avec mesure avant/après.
-- **C — Produit** : stockage + arborescence, PWA, déploiement, hors ligne, recherche (faits, T8–T10) ; export, moteur Local, détection auto des bords (à faire).
+- **C — Produit** : stockage + arborescence, PWA, déploiement, hors ligne, recherche (faits, T8–T10) ; export ZIP (T11, fait) ; moteur Local, détection auto des bords (à faire).
 
 ## Risques
 | Risque | Impact | Mitigation |
@@ -63,4 +63,4 @@ sur iPhone. Retours utilisateur après essai iPhone :
 
 ## Questions ouvertes
 - Réglées : seuil de fidélité (jugement visuel de l'utilisateur) ; code JavaScript pur retenu pour le vectoriseur (pas d'OpenCV.js).
-- Ouvertes : format de l'export ZIP (T11) ; faisabilité d'un moteur Local sur iPhone (T12).
+- Ouverte : faisabilité d'un moteur Local sur iPhone (T12).

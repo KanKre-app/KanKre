@@ -2,7 +2,8 @@
 // Usage : node tests/e2e/run.mjs   (nécessite `npm run build` et Chrome)
 import puppeteer from "puppeteer-core";
 import { spawn } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync, unlinkSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 const CHROME = process.env.CHROME_PATH || "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe";
@@ -345,10 +346,38 @@ try {
   await page.evaluate(() => { const s = document.getElementById("search"); s.value = ""; s.dispatchEvent(new Event("input")); });
   await page.waitForFunction(() => document.getElementById("search-results").hidden && !document.getElementById("library").hidden, { timeout: 8000 });
   check(true, "T10 : effacer la recherche ré-affiche la bibliothèque");
-  await page.waitForSelector('button[aria-label^="Supprimer la matière"]');
+  // T11 : export ZIP, suppression de tout, puis import
+  await page.evaluate(() => document.getElementById("btn-settings").click());
+  await page.evaluate(() => document.getElementById("bk-export").click());
+  await page.waitForFunction(() => !document.getElementById("bk-save").hidden, { timeout: 20000 });
+  const dlDir = mkdtempSync(path.join(tmpdir(), "kankre-dl-"));
+  await (await page.createCDPSession()).send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: dlDir });
+  await page.evaluate(() => document.getElementById("bk-link").click());
+  let dlName = null;
+  for (let k = 0; k < 60 && !dlName; k++) { dlName = readdirSync(dlDir).find(f => /^kankre-.*\.zip$/.test(f)); if (!dlName) await new Promise(r => setTimeout(r, 200)); }
+  const zipBuf = readFileSync(path.join(dlDir, dlName)); rmSync(dlDir, { recursive: true, force: true });  check(zipBuf.subarray(0, 2).toString() === "PK" && !zipBuf.toString("latin1").includes("AIza"), `T11 : l'export est un ZIP (${zipBuf.length} octets) sans clé API`);
+  check(await page.$eval("#bk-link", a => /^kankre-\d{4}-\d{2}-\d{2}\.zip$/.test(a.download)), "T11 : nom de fichier daté");
+  await page.evaluate(() => document.getElementById("settings").close());  await page.waitForSelector('button[aria-label^="Supprimer la matière"]');
   await page.evaluate(() => document.querySelector('button[aria-label^="Supprimer la matière"]').click());
   await page.waitForFunction(() => !document.querySelector(".lib-subject"));
   check(true, "T9 : suppression d'une matière (avec confirmation) : l'arborescence est vide");
+  const zipPath = path.join(tmpdir(), `kankre-e2e-${process.pid}.zip`);
+  writeFileSync(zipPath, zipBuf);
+  await page.evaluate(() => document.getElementById("btn-settings").click());
+  await (await page.$("#bk-file")).uploadFile(zipPath);
+  await page.waitForFunction(() => /Import terminé/.test(document.getElementById("bk-msg").textContent), { timeout: 20000 });
+  const impMsg = await page.$eval("#bk-msg", e => e.textContent);
+  check(/1 page\(s\) ajoutée\(s\), 0 déjà/.test(impMsg), `T11 : import dans une bibliothèque vide (« ${impMsg} »)`);
+  check(await page.evaluate(() => !!document.querySelector(".lib-subject")), "T11 : la matière réapparaît dans la bibliothèque");
+  await (await page.$("#bk-file")).uploadFile(zipPath);
+  await page.waitForFunction(() => /0 page\(s\) ajoutée\(s\), 1 déjà/.test(document.getElementById("bk-msg").textContent), { timeout: 20000 });
+  check(true, "T11 : réimporter la même sauvegarde ne duplique rien");
+  writeFileSync(zipPath, "ceci n'est pas un zip");
+  await (await page.$("#bk-file")).uploadFile(zipPath);
+  await page.waitForFunction(() => document.getElementById("bk-msg").classList.contains("err"), { timeout: 20000 });
+  check(true, "T11 : un fichier invalide est refusé avec un message");
+  unlinkSync(zipPath);
+  await page.evaluate(() => document.getElementById("settings").close());
   // T1 : la clé saisie est enregistrée tout de suite et survit à un rechargement
   await page.click("#btn-settings");
   await page.$eval("#set-key", el => { el.value = ""; });

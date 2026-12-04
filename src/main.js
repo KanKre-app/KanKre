@@ -8,6 +8,7 @@ import { nearestCorner, moveCorner } from "./crop-logic.js";
 import { openLibrary } from "./library.js";
 import { createLibraryUI } from "./library-ui.js";
 import { createPage } from "./page-view.js";
+import { buildBackup, readBackup } from "./backup.js";
 
 const $ = id => document.getElementById(id);
 const WORK_MAX = 3000;   // résolution de travail pour le recadrage (l'original reste intact)
@@ -321,5 +322,35 @@ window.addEventListener("scroll", () => {
     });
   } catch (e) { $("library").textContent = `Bibliothèque indisponible : ${e.message}`; }
 })();
+// ---------- sauvegarde ZIP (réglages > Sauvegarde) ----------
+{
+  const msg = (text, err = false) => { const m = $("bk-msg"); m.textContent = text; m.className = err ? "msg err" : "msg"; };
+  let url = null;
+  const mb = n => (n / 1048576 < 10 ? (n / 1048576).toFixed(1) : Math.round(n / 1048576)) + " Mo";
+  $("bk-export").onclick = async () => {
+    if (!lib) { msg("La bibliothèque n'est pas disponible.", true); return; }
+    $("bk-save").hidden = true; msg("Préparation de la sauvegarde…");
+    try {
+      const zip = await buildBackup(lib), file = new File([zip], `kankre-${new Date().toISOString().slice(0, 10)}.zip`, { type: "application/zip" });
+      if (url) URL.revokeObjectURL(url);
+      url = URL.createObjectURL(file);
+      const a = $("bk-link"); a.href = url; a.download = file.name;
+      $("bk-share").hidden = !(navigator.canShare && navigator.canShare({ files: [file] }));
+      $("bk-share").onclick = () => navigator.share({ files: [file], title: "Sauvegarde KanKre" }).catch(() => {});
+      $("bk-save").hidden = false; msg(`Sauvegarde prête : ${file.name} (${mb(file.size)}). Touche « Enregistrer le fichier ».`);
+    } catch (e) { msg(`Export impossible : ${e.message || e}`, true); }
+  };
+  $("bk-file").onchange = async e => {
+    const f = e.target.files[0]; e.target.value = "";
+    if (!f) return;
+    msg("Lecture de la sauvegarde…");
+    try {
+      const r = await lib.restore(await readBackup(new Uint8Array(await f.arrayBuffer())));
+      await libUI.refresh();
+      msg(`Import terminé : ${r.notes} page(s) ajoutée(s), ${r.skipped} déjà présente(s).`);
+    } catch (err) { msg(err.message || String(err), true); }
+  };
+}
+
 // ---------- hors ligne : service worker (généré au build ; absent en développement) ----------
 if (import.meta.env.PROD && "serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => { /* l'app fonctionne quand même, simplement sans cache hors ligne */ });
