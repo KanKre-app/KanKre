@@ -3,6 +3,8 @@
 // `factory` : un IDBFactory (indexedDB dans le navigateur, un faux dans les tests).
 export const NOTE_TYPES = ["course", "exercise"];
 const MAX_NAME = 120;
+let lastStamp = 0; // horodatage strictement croissant : deux pages enregistrées dans la même milliseconde gardent leur ordre
+const stamp = () => (lastStamp = Math.max(Date.now(), lastStamp + 1));
 
 const wrap = req => new Promise((resolve, reject) => { req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
 const done = tx => new Promise((resolve, reject) => { tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error || new Error("Transaction annulée")); });
@@ -50,7 +52,7 @@ export async function openLibrary(factory = globalThis.indexedDB, name = "kankre
     if (!NOTE_TYPES.includes(type)) throw new Error("Type de note inconnu.");
     return run(["chapters", "notes", "photos"], "readwrite", async tx => {
       if (!(await wrap(tx.objectStore("chapters").get(chapterId)))) throw new Error("Chapitre introuvable.");
-      const now = Date.now(), rec = { id: newId(), chapterId, title: t, type, markdown: String(markdown ?? ""), created: now, updated: now };
+      const now = stamp(), rec = { id: newId(), chapterId, title: t, type, markdown: String(markdown ?? ""), created: now, updated: now };
       await wrap(tx.objectStore("notes").add(rec));
       await wrap(tx.objectStore("photos").add({ id: rec.id, original, cropped }));
       return rec.id;

@@ -63,3 +63,19 @@ dialog#save-dlg select, dialog#save-dlg input[type=text] { display:block; width:
 dialog#save-dlg fieldset { border:1px solid var(--line); border-radius:10px; margin:.6rem 0; }
 dialog#save-dlg label.inline { display:inline-block; margin-right:1rem; }
 dialog input[type=radio] { width:auto; }
+
+/* pages à la suite */
+:root { --hdr: 3.1rem; }
+#chapter-title { font-size:1.05rem; margin:.2rem 0 .6rem; color:var(--muted); }
+.page { margin:0 0 1.6rem; min-height:60vh; border-bottom:1px solid var(--line); padding-bottom:1rem; }
+.page-bar { position:sticky; top:var(--hdr); z-index:4; display:flex; align-items:center; gap:.25rem; padding:.3rem .2rem; background:var(--bg); border-bottom:1px solid var(--line); margin-bottom:.4rem; }
+.page-bar .spacer { flex:1; }
+.pnum { color:var(--muted); font-size:.8rem; margin-left:.3rem; }
+button.ib { display:inline-flex; align-items:center; justify-content:center; width:2.6rem; height:2.6rem; padding:0; border-radius:10px; }
+button.ib.tab.on { background:var(--fg); color:#fff; border-color:var(--fg); }
+button.ib.done { color:#1b7f3b; border-color:#1b7f3b; opacity:1; }
+button.ib:disabled { opacity:.55; }
+.add-page { width:100%; margin:1rem 0 2rem; }
+#page-indicator { position:fixed; left:50%; bottom:calc(1.2rem + env(safe-area-inset-bottom)); transform:translateX(-50%); background:rgba(27,27,31,.88); color:#fff; padding:.4rem 1rem; border-radius:99px; font-size:.95rem; pointer-events:none; opacity:0; transition:opacity .4s ease; z-index:20; }
+#page-indicator.show { opacity:1; }
+textarea.md { width:100%; min-height:60vh; font:13px/1.45 ui-monospace, Menlo, monospace; border:0; resize:vertical; }

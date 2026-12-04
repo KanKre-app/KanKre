@@ -26,7 +26,7 @@ export function createLibraryUI({ lib, root, onOpen, onError }) {
         const notes = el("ul", { className: "lib-list" });
         for (const n of c.notes) {
           notes.append(el("li", { className: "lib-note" }, [
-            el("button", { type: "button", className: "lib-open", textContent: n.title, onclick: guard(() => onOpen(n.id)) }),
+            el("button", { type: "button", className: "lib-open", textContent: n.title, onclick: guard(() => onOpen(n.id, c.id)) }),
             el("span", { className: `tag ${n.type}`, textContent: TYPE_LABEL[n.type] || n.type }),
             action(`Renommer la note ${n.title}`, "✎", async () => { const v = askName("Nouveau titre :", n.title); if (v) await lib.rename("note", n.id, v); }),
             action(`Supprimer la note ${n.title}`, "🗑", async () => { if (confirm(`Supprimer la note « ${n.title} » et ses photos ?`)) await lib.remove("note", n.id); }),

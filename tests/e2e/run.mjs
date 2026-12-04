@@ -134,7 +134,7 @@ try {
   check([1, 2, 3].every(i => c1[i].x === c0[i].x && c1[i].y === c0[i].y), "T2 : les trois autres coins n'ont pas bougé");
   await page.screenshot({ path: path.join(OUT, "2-crop-dragged.png") });
   await page.click("#crop-ok");
-  await page.waitForSelector("#screen-result:not([hidden])", { timeout: 60000 });
+  await page.waitForSelector("#screen-pages:not([hidden])", { timeout: 60000 });
   try {
     await page.waitForFunction(() => document.querySelector("#tab-note .katex") && document.querySelector('#tab-note .diagram[data-kind="mermaid"] svg'), { timeout: 20000 });
   } catch (e) {
@@ -229,7 +229,7 @@ try {
   const imgOk = await page.evaluate(() => { const i = document.getElementById("result-img"); return i.complete && i.naturalWidth > 500; });
   check(imgOk, "onglet Image : page recadrée disponible");
 
-  // T9 : enregistrer dans la bibliothèque, retrouver après rechargement, modifier (enregistrement auto), supprimer
+  // T9 : enregistrer, ajouter une 2e page au même chapitre, défiler entre les pages (barre d'icônes, indicateur), recharger, modifier, supprimer
   page.on("dialog", d => d.accept());
   const mdBefore = await page.$eval("#md", el => el.value);
   await page.click("#res-save");
@@ -240,33 +240,56 @@ try {
   await page.type("#sv-new-chapter", "Chapitre 8");
   await page.click('input[name="sv-type"][value="exercise"]');
   await page.click("#sv-ok");
-  await page.waitForFunction(() => document.getElementById("res-save").textContent.includes("Enregistré"));
-  check(true, "T9 : note enregistrée (bouton « Enregistré ✓ »)");
-  await page.click("#res-new");
-  await page.waitForSelector(".lib-subject .lib-name");
-  const lib1 = await page.evaluate(() => ({
-    subject: document.querySelector(".lib-subject .lib-name")?.textContent, bold: !!document.querySelector("#library b"),
-    chapter: document.querySelector(".lib-list .lib-name")?.textContent, tag: document.querySelector(".lib-note .tag")?.textContent,
-  }));
-  check(lib1.subject === "Combustion <b>test</b>" && !lib1.bold, "T9 : le nom de matière est affiché comme texte (rien d'interprété comme HTML)");
-  check(lib1.chapter === "Chapitre 8" && lib1.tag === "Exercice", `T9 : chapitre « ${lib1.chapter} » et type « ${lib1.tag} » affichés dans l'arborescence`);
+  await page.waitForFunction(() => document.querySelectorAll(".page[data-note-id]").length === 1 && document.getElementById("chapter-title").textContent.includes("Chapitre 8"), { timeout: 20000 });
+  const t1 = await page.$eval("#chapter-title", el => el.textContent);
+  check(t1 === "Combustion <b>test</b> › Chapitre 8", `T9 : après l'enregistrement, le chapitre s'ouvre (« ${t1} »), nom affiché comme texte`);
+  // 2e page dans le même chapitre
+  await page.evaluate(() => document.getElementById("add-page").click());
+  await (await page.$("#file")).uploadFile(PHOTO);
+  await page.waitForSelector("#screen-crop:not([hidden])", { timeout: 60000 });
+  await page.click("#crop-ok");
+  await page.waitForFunction(() => document.getElementById("res-save") && /^Terminé/.test(document.getElementById("result-msg")?.textContent || ""), { timeout: 60000 });
+  await page.click("#res-save");
+  await page.waitForSelector("#save-dlg[open]");
+  const preset = await page.evaluate(() => ({ chapter: document.getElementById("sv-chapter").selectedOptions[0].textContent, subject: document.getElementById("sv-subject").selectedOptions[0].textContent }));
+  check(preset.chapter === "Chapitre 8" && preset.subject === "Combustion <b>test</b>", "T9 : la boîte Enregistrer propose le chapitre en cours");
+  await page.click("#sv-ok");
+  await page.waitForFunction(() => document.querySelectorAll(".page[data-note-id]").length === 2, { timeout: 20000 });
+  await page.waitForFunction(() => [...document.querySelectorAll(".page")].every(p => p.querySelector(".tabpane.note figure.figure img")), { timeout: 30000 });
+  const bar = await page.evaluate(() => {
+    const pgs = [...document.querySelectorAll(".page")], b = pgs[0].querySelector(".page-bar");
+    return {
+      n: pgs.length, sticky: getComputedStyle(b).position === "sticky", nums: pgs.map(p => p.querySelector(".pnum").textContent),
+      labels: [...b.querySelectorAll("button")].map(x => x.getAttribute("aria-label")), noText: [...b.querySelectorAll("button")].every(x => x.textContent.trim() === "" && x.querySelector("svg")),
+    };
+  });
+  check(bar.n === 2 && bar.nums.join() === "1/2,2/2", `T9 : 2 pages à la suite dans le chapitre, numérotées (${bar.nums})`);
+  check(bar.sticky && bar.noText && ["Accueil", "Transcription", "Image de la page", "Markdown", "Retranscrire cette page", "Copier le Markdown"].every(l => bar.labels.includes(l)), "T9 : barre d'icônes (sans texte, avec libellés accessibles) collée en haut de chaque page");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await new Promise(r => setTimeout(r, 400));
+  await page.evaluate(() => window.scrollTo(0, document.querySelectorAll(".page")[1].offsetTop - 20));
+  await page.waitForFunction(() => document.getElementById("page-indicator").textContent === "Page 2 / 2" && document.getElementById("page-indicator").classList.contains("show"), { timeout: 4000 });
+  const ind = await page.$eval("#page-indicator", el => el.textContent);
+  check(ind === "Page 2 / 2", `T9 : l'indicateur affiche la page courante (« ${ind} »)`);
+  await new Promise(r => setTimeout(r, 2600));
+  check(!(await page.$eval("#page-indicator", el => el.classList.contains("show"))), "T9 : l'indicateur disparaît au bout de 2 s");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForFunction(() => document.getElementById("page-indicator").textContent === "Page 1 / 2", { timeout: 4000 });
+  check(true, "T9 : en remontant, l'indicateur repasse à « Page 1 / 2 »");
+  // rechargement : bibliothèque, ouverture, texte et schémas des 2 pages
+  await page.evaluate(() => document.querySelector(".page-bar button[aria-label=Accueil]").click());
   await page.reload({ waitUntil: "networkidle0" });
   await page.waitForSelector(".lib-open");
   await page.evaluate(() => document.querySelectorAll("#library details").forEach(d => { d.open = true; }));
-  await page.click(".lib-open");
-  await page.waitForFunction(() => !document.getElementById("screen-result").hidden && document.querySelector("#tab-note figure.figure img"), { timeout: 20000 });
-  const back = await page.evaluate(() => ({ md: document.getElementById("md").value, save: document.getElementById("res-save").textContent, figs: document.querySelectorAll("#tab-note figure.figure").length }));
-  check(back.md === mdBefore && back.figs >= 1, `T9 : après rechargement, la note rouverte retrouve son texte et ses schémas (${back.figs})`);
-  check(/Enregistré/.test(back.save), "T9 : la note rouverte est marquée comme enregistrée");
-  await page.$eval("#md", el => { el.value = el.value + "\n\nAJOUT-T9"; el.dispatchEvent(new Event("input", { bubbles: true })); });
-  await page.waitForFunction(() => new Promise(res => { const r = indexedDB.open("kankre"); r.onsuccess = () => { const q = r.result.transaction("notes").objectStore("notes").getAll(); q.onsuccess = () => { r.result.close(); res(q.result.some(n => n.markdown.includes("AJOUT-T9"))); }; }; }), { timeout: 8000, polling: 300 });
-  await page.reload({ waitUntil: "networkidle0" });
-  await page.waitForSelector(".lib-open");
-  await page.evaluate(() => document.querySelectorAll("#library details").forEach(d => { d.open = true; }));
-  await page.click(".lib-open");
-  await page.waitForFunction(() => !document.getElementById("screen-result").hidden);
-  check((await page.$eval("#md", el => el.value)).includes("AJOUT-T9"), "T9 : une modification du texte est enregistrée automatiquement");
-  await page.click("#res-new");
+  check((await page.$$(".lib-open")).length === 2, "T9 : après rechargement, les 2 pages sont dans la bibliothèque");
+  await page.evaluate(() => document.querySelectorAll(".lib-open")[1].click());
+  await page.waitForFunction(() => document.querySelectorAll(".page[data-note-id]").length === 2 && [...document.querySelectorAll(".page")].every(p => p.querySelector("textarea.md").value.length > 0 && p.querySelector(".tabpane.note figure.figure img")), { timeout: 30000 });
+  const back = await page.evaluate(() => [...document.querySelectorAll(".page textarea.md")].map(t => t.value));
+  check(back.length === 2 && back.every(v => v === mdBefore), "T9 : les 2 pages rouvertes retrouvent leur texte (et leurs schémas)");
+  await page.evaluate(() => { const t = document.querySelectorAll(".page textarea.md")[1]; t.value += "\n\nAJOUT-T9"; t.dispatchEvent(new Event("input", { bubbles: true })); });
+  await page.waitForFunction(() => new Promise(res => { const r = indexedDB.open("kankre"); r.onsuccess = () => { const q = r.result.transaction("notes").objectStore("notes").getAll(); q.onsuccess = () => { r.result.close(); res(q.result.filter(n => n.markdown.includes("AJOUT-T9")).length === 1); }; }; }), { timeout: 8000, polling: 300 });
+  check(true, "T9 : une modification du texte d'une page est enregistrée automatiquement (cette page seulement)");
+  await page.evaluate(() => document.querySelector(".page-bar button[aria-label=Accueil]").click());
   await page.waitForSelector('button[aria-label^="Supprimer la matière"]');
   await page.evaluate(() => document.querySelector('button[aria-label^="Supprimer la matière"]').click());
   await page.waitForFunction(() => !document.querySelector(".lib-subject"));

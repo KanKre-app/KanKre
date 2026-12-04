@@ -44,25 +44,13 @@
     <p id="crop-msg" class="msg err"></p>
   </section>
 
-  <!-- Résultat -->
-  <section id="screen-result" hidden>
-    <div class="tabs" role="tablist">
-      <button data-tab="note" class="on">Transcription</button>
-      <button data-tab="image">Image</button>
-      <button data-tab="md">Markdown</button>
-    </div>
-    <div id="tab-note" class="tabpane note"></div>
-    <div id="tab-image" class="tabpane" hidden><img id="result-img" alt="Page recadrée"></div>
-    <div id="tab-md" class="tabpane" hidden><textarea id="md" spellcheck="false"></textarea></div>
-    <p id="result-msg" class="msg"></p>
-    <div class="bar">
-      <button id="res-new">Accueil</button>
-      <button id="res-save" class="primary">Enregistrer</button>
-      <button id="res-retry">Retranscrire</button>
-      <button id="res-copy">Copier le Markdown</button>
-    </div>
-  </section>
-</main>
+  <!-- Pages : nouvelle page, ou chapitre (pages à la suite) -->
+  <section id="screen-pages" hidden>
+    <h2 id="chapter-title"></h2>
+    <div id="pages"></div>
+    <button id="add-page" type="button" class="add-page" hidden>＋ Ajouter une page à ce chapitre</button>
+  </section></main>
+<div id="page-indicator" role="status" aria-live="polite"></div>
 
 <dialog id="save-dlg">
   <form method="dialog">

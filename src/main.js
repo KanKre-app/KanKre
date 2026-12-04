@@ -1,14 +1,13 @@
 import "katex/dist/katex.min.css";
 import "./style.css";
 import { outputSize, isConvexQuad, warpPerspective } from "./warp.js";
-import { renderMarkdown, hydrateDiagrams } from "./render.js";
-import { hydrateFigures, revokeFigureUrls } from "./figures.js";
 import { cloudEngine, listModels, pickDefaultModel } from "./gemini.js";
 import { TRANSCRIPTION_PROMPT } from "./prompt.js";
 import { createSettings, requestPersistentStorage } from "./settings.js";
 import { nearestCorner, moveCorner } from "./crop-logic.js";
 import { openLibrary } from "./library.js";
 import { createLibraryUI } from "./library-ui.js";
+import { createPage } from "./page-view.js";
 
 const $ = id => document.getElementById(id);
 const WORK_MAX = 3000;   // résolution de travail pour le recadrage (l'original reste intact)
@@ -27,16 +26,15 @@ const engine = () => engines[settings.engine] || cloudEngine;
 const refreshBadge = () => { $("engine-badge").textContent = engine().label + (settings.model && settings.engine === "cloud" ? ` · ${settings.model}` : ""); };
 
 // ---------- navigation ----------
-const screens = ["home", "crop", "result"];
+const fitHeader = () => document.documentElement.style.setProperty("--hdr", `${document.querySelector("header").offsetHeight}px`); // barre d'icônes des pages collée sous l'en-tête
+fitHeader(); window.addEventListener("resize", fitHeader);
+const screens = ["home", "crop", "pages"];
 const show = name => screens.forEach(s => { $(`screen-${s}`).hidden = s !== name; });
 
-// ---------- état de la page en cours ----------
+// ---------- état de la photo en cours de recadrage ----------
 let original = null;  // File d'origine, conservé tel quel
 let work = null;      // canvas de travail (<= WORK_MAX)
 let corners = [];     // [TL,TR,BR,BL] en pixels du canvas de travail
-let cropped = null;   // Blob JPEG recadré
-let croppedUrl = null;
-let noteId = null;    // id de la note enregistrée correspondant à la page affichée (null = pas encore enregistrée)
 
 async function loadWorkingCanvas(file) {
   const url = URL.createObjectURL(file);
@@ -176,66 +174,8 @@ $("crop-ok").onclick = async () => {
   const c = document.createElement("canvas");
   c.width = w; c.height = h;
   c.getContext("2d").putImageData(new ImageData(out.data, w, h), 0, 0);
-  cropped = await new Promise(res => c.toBlob(res, "image/jpeg", 0.88));
-  noteId = null; setSaveState();
-  if (croppedUrl) URL.revokeObjectURL(croppedUrl);
-  croppedUrl = URL.createObjectURL(cropped);
-  $("result-img").src = croppedUrl;
-  $("md").value = "";
-  $("tab-note").innerHTML = "";
-  showTab("note");
-  show("result");
-  transcribe();
-};
-
-// ---------- transcription et affichage ----------
-async function transcribe(isRetry = false) {
-  const msg = $("result-msg");
-  msg.className = "msg";
-  msg.textContent = `${isRetry ? "Nouvel essai : transcription" : "Transcription"} en cours (${engine().label})…`;
-  $("res-retry").disabled = true;
-  const t0 = performance.now();
-  try {
-    const r = await engine().transcribe({ image: cropped, prompt: TRANSCRIPTION_PROMPT, settings });
-    $("md").value = r.text;
-    if (noteId) autosave();
-    const { unreadable } = await renderNote();
-    // Le modèle écrit parfois un schéma au mauvais format : un seul nouvel essai automatique (coûte une requête).
-    if (unreadable && !isRetry) {
-      msg.textContent = `${unreadable} schéma(s) illisible(s) : nouvel essai automatique…`;
-      return await transcribe(true);
-    }
-    const u = r.usage || {};
-    msg.textContent = `Terminé en ${((performance.now() - t0) / 1000).toFixed(1)} s` + (u.promptTokenCount ? ` · ${u.promptTokenCount} tokens en entrée, ${u.candidatesTokenCount} en sortie` : "") + (r.finishReason && r.finishReason !== "STOP" ? ` · fin : ${r.finishReason}` : "") + (unreadable ? ` · ${unreadable} schéma(s) toujours illisible(s) après 2 essais` : "");
-    if (unreadable) msg.className = "msg err";
-  } catch (err) {
-    msg.className = "msg err";
-    msg.textContent = err.message;
-  } finally { $("res-retry").disabled = false; }
-}
-
-async function renderNote() {
-  const box = $("tab-note");
-  revokeFigureUrls();
-  box.innerHTML = renderMarkdown($("md").value);
-  await hydrateDiagrams(box);
-  return cropped ? hydrateFigures(box, cropped) : { unreadable: 0 };
-}
-
-let renderTimer;
-$("md").addEventListener("input", () => { clearTimeout(renderTimer); renderTimer = setTimeout(renderNote, 400); if (noteId) autosave(); });
-
-function showTab(name) {
-  document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
-  ["note", "image", "md"].forEach(t => { $(`tab-${t}`).hidden = t !== name; });
-}
-document.querySelectorAll(".tabs button").forEach(b => { b.onclick = () => showTab(b.dataset.tab); });
-
-$("res-new").onclick = () => { original = work = cropped = null; noteId = null; show("home"); libUI?.refresh(); };
-$("res-retry").onclick = () => transcribe();
-$("res-copy").onclick = async () => {
-  try { await navigator.clipboard.writeText($("md").value); $("result-msg").textContent = "Markdown copié."; }
-  catch { showTab("md"); $("md").select(); $("result-msg").textContent = "Copie manuelle : le texte est sélectionné."; }
+  const cropped = await new Promise(res => c.toBlob(res, "image/jpeg", 0.88));
+  showDraft(cropped, original);
 };
 
 // ---------- réglages : interface ----------
@@ -278,39 +218,81 @@ refreshBadge();
 show("home");
 if (!store.hasKey()) $("home-msg").textContent = "Pour commencer : ouvre ⚙︎ et colle ta clé API Gemini (une seule fois, elle reste sur cet appareil).";
 
-// ---------- bibliothèque (matières > chapitres > notes), enregistrée sur l'appareil ----------
-let lib = null, libUI = null, saveTimer;
-const setSaveState = () => { $("res-save").textContent = noteId ? "Enregistré ✓" : "Enregistrer"; $("res-save").disabled = !!noteId; };
-function autosave() { // le texte modifié (à la main ou retranscrit) est réenregistré tout seul dans la note
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => lib.updateNote(noteId, { markdown: $("md").value }).catch(e => { $("result-msg").className = "msg err"; $("result-msg").textContent = `Enregistrement impossible : ${e.message}`; }), 600);
-}
-async function openNote(id) {
-  const n = await lib.getNote(id);
-  if (!n) throw new Error("Note introuvable.");
-  noteId = id; original = n.original; work = null; cropped = n.cropped;
-  if (croppedUrl) URL.revokeObjectURL(croppedUrl);
-  croppedUrl = URL.createObjectURL(cropped);
-  $("result-img").src = croppedUrl;
-  $("md").value = n.markdown;
-  $("result-msg").className = "msg"; $("result-msg").textContent = "";
-  showTab("note"); show("result"); setSaveState();
-  await renderNote();
-}
-$("res-save").onclick = async () => {
-  if (!lib || !cropped) return;
-  const where = await libUI.askWhere($("save-dlg"), $("md").value);
-  if (!where) return;
-  try {
-    noteId = await lib.addNote({ ...where, markdown: $("md").value, original, cropped });
-    $("result-msg").className = "msg"; $("result-msg").textContent = "Note enregistrée sur cet appareil.";
-    setSaveState();
-  } catch (e) { $("result-msg").className = "msg err"; $("result-msg").textContent = e.message; }
+// ---------- pages : brouillon (nouvelle page) et chapitre (pages à la suite, défilement) ----------
+let lib = null, libUI = null, pages = [], observer = null, indexTimer = null, lastIdx = -1;
+const pagesBox = $("pages"), indicator = $("page-indicator");
+const deps = {
+  engine, settings, prompt: TRANSCRIPTION_PROMPT,
+  get lib() { return lib; },
+  askWhere: markdown => libUI.askWhere($("save-dlg"), markdown),
+  onHome: () => goHome(),
+  onSaved: (chapterId, noteId) => openChapter(chapterId, noteId),
 };
+function clearPages() {
+  observer?.disconnect(); observer = null; lastIdx = -1;
+  pages.forEach(p => p.destroy()); pages = []; pagesBox.replaceChildren();
+  indicator.classList.remove("show");
+}
+function goHome() { clearPages(); original = work = null; show("home"); libUI?.refresh(); }
+function showDraft(cropped, originalFile) {
+  clearPages();
+  $("chapter-title").textContent = "Nouvelle page";
+  $("add-page").hidden = true;
+  const page = createPage(deps, { draft: true, cropped, original: originalFile });
+  pages = [page]; pagesBox.append(page.el);
+  show("pages"); window.scrollTo(0, 0);
+  page.transcribe();
+}
+async function openChapter(chapterId, focusNoteId) {
+  const tree = await lib.tree();
+  const subject = tree.find(s => s.chapters.some(c => c.id === chapterId)), chapter = subject?.chapters.find(c => c.id === chapterId);
+  if (!chapter) throw new Error("Chapitre introuvable.");
+  clearPages();
+  $("chapter-title").textContent = `${subject.name} › ${chapter.name}`;
+  $("add-page").hidden = false;
+  $("add-page").onclick = () => { localStorage.setItem("kankre.last", JSON.stringify({ subjectId: subject.id, chapterId })); $("file").click(); };
+  pages = chapter.notes.map((n, i) => { const p = createPage(deps, { noteId: n.id }); p.setNumber(i + 1, chapter.notes.length); return p; });
+  pages.forEach(p => pagesBox.append(p.el));
+  show("pages"); window.scrollTo(0, 0);
+  // les pages au-dessus de celle qu'on ouvre sont chargées d'abord (sinon la page « saute » quand elles s'affichent)
+  const focus = pages.findIndex(p => p.noteId === focusNoteId);
+  for (let i = 0; i <= focus; i++) await pages[i].activate();
+  if (focus > 0) pages[focus].el.scrollIntoView();
+  observer = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) pages.find(p => p.el === e.target)?.activate(); }), { rootMargin: "150% 0px" });
+  pages.forEach(p => observer.observe(p.el));
+  lastIdx = currentPageIndex();
+}
+
+// ---------- indicateur « Page n / N » (comme Word) : apparaît quand on change de page, disparaît au bout de 2 s ----------
+const currentPageIndex = () => {
+  let idx = 0;
+  pages.forEach((p, i) => { if (p.el.getBoundingClientRect().top <= window.innerHeight * 0.35) idx = i; });
+  return idx;
+};
+let scrollQueued = false;
+window.addEventListener("scroll", () => {
+  if (scrollQueued || pages.length < 2 || $("screen-pages").hidden) return;
+  scrollQueued = true;
+  requestAnimationFrame(() => {
+    scrollQueued = false;
+    const idx = currentPageIndex();
+    if (idx === lastIdx) return;
+    lastIdx = idx;
+    indicator.textContent = `Page ${idx + 1} / ${pages.length}`;
+    indicator.classList.add("show");
+    clearTimeout(indexTimer);
+    indexTimer = setTimeout(() => indicator.classList.remove("show"), 2000);
+  });
+}, { passive: true });
+
+// ---------- bibliothèque (matières > chapitres > notes), enregistrée sur l'appareil ----------
 (async () => {
   try {
     lib = await openLibrary();
-    libUI = createLibraryUI({ lib, root: $("library"), onOpen: openNote, onError: m => { $("home-msg").className = "msg err"; $("home-msg").textContent = m; } });
+    libUI = createLibraryUI({
+      lib, root: $("library"), onOpen: (noteId, chapterId) => openChapter(chapterId, noteId),
+      onError: m => { $("home-msg").className = "msg err"; $("home-msg").textContent = m; },
+    });
     await libUI.refresh();
-  } catch (e) { $("library").textContent = `Bibliothèque indisponible : ${e.message}`; $("res-save").hidden = true; }
+  } catch (e) { $("library").textContent = `Bibliothèque indisponible : ${e.message}`; }
 })();

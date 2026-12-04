@@ -122,10 +122,10 @@ export function mergeOrphanLabels(figs, maxGap = MERGE_GAP) {
 
 // ---------- affichage (navigateur) ----------
 const bitmaps = new WeakMap(); // page (Blob) -> ImageBitmap décodé une seule fois
-let urls = [];
+let urls = []; // sac d'URL par défaut ; chaque page en fournit un à elle pour ne pas révoquer celles des autres pages
 
 /** Libère les images découpées créées par le dernier affichage. */
-export function revokeFigureUrls() { urls.forEach(u => URL.revokeObjectURL(u)); urls = []; }
+export function revokeFigureUrls(bag = urls) { bag.splice(0).forEach(u => URL.revokeObjectURL(u)); }
 
 async function pageBitmap(pageBlob) {
   let bmp = bitmaps.get(pageBlob);
@@ -133,13 +133,13 @@ async function pageBitmap(pageBlob) {
   return bmp;
 }
 
-async function cropToUrl(bmp, r) {
+async function cropToUrl(bmp, r, bag) {
   const c = document.createElement("canvas");
   c.width = r.w; c.height = r.h;
   c.getContext("2d").drawImage(bmp, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
   const blob = await new Promise(res => c.toBlob(res, "image/jpeg", 0.92));
   const url = URL.createObjectURL(blob);
-  urls.push(url);
+  bag.push(url);
   return url;
 }
 
@@ -165,7 +165,7 @@ function labelItem(l) {
  * Tout est construit par DOM : aucun texte du modèle n'est interprété comme du HTML.
  * Renvoie { unreadable } : nombre de blocs que le modèle n'a pas écrits au bon format.
  */
-export async function hydrateFigures(root, pageBlob) {
+export async function hydrateFigures(root, pageBlob, bag = urls) {
   const nodes = [...root.querySelectorAll("figure.figure")];
   const raws = nodes.map(n => n.querySelector(".figure-data")?.textContent ?? "");
   const figs = mergeOrphanLabels(raws.map(parseFigureBlock));
@@ -188,7 +188,7 @@ export async function hydrateFigures(root, pageBlob) {
     const rect = bmp && bounds ? boxToPixels(bounds, bmp.width, bmp.height) : null;
     if (rect) {
       const img = el("img", { alt: data.caption || "Schéma de la page", className: "fig-img" });
-      const originalUrl = await cropToUrl(bmp, rect);
+      const originalUrl = await cropToUrl(bmp, rect, bag);
       img.src = originalUrl;
       const bOrig = el("button", { type: "button", className: "on", textContent: "Original" });
       const bRedo = el("button", { type: "button", disabled: true, title: "Analyse du dessin en cours", textContent: "Redessin en cours…" });
@@ -204,7 +204,7 @@ export async function hydrateFigures(root, pageBlob) {
       // Redessin automatique de chaque schéma (local, gratuit) ; en cas d'échec l'original reste affiché.
       redrawFigure(bmp, rect, data.labels, data.box).then(({ svg }) => {
         const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
-        urls.push(url); redoUrl = url;
+        bag.push(url); redoUrl = url;
         bRedo.disabled = false; bRedo.title = ""; bRedo.textContent = "Redessiné";
         show(true);
       }).catch(() => { bRedo.title = "Le redessin a échoué : l'original est conservé"; bRedo.textContent = "Redessin indisponible"; });
