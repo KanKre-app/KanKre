@@ -197,7 +197,7 @@ fausses formes -> il faut masquer les zones de texte avant d'ajuster les formes.
   - Verify : e2e (rendu en sombre : contraste du texte des notes) ; captures ; `check:task`.
   - Files : `src/page-view.js`, `src/style.css`, `src/render.js` (styles uniquement), tests.
   - Dépend de : U4.
-- [ ] **U6 — Révision** (S)
+- [x] **U6 — Révision** (S)
   - Acceptance : liste du jour et séance sur les composants communs ; notes 1–5 en contrôle segmenté ≥ 44 px ; états vide, en avance et terminé soignés ; pastille accessible.
   - Verify : unitaire (review-ui, review-session adaptés sans retirer d'assertion) + e2e ; captures ; `check:task`.
   - Files : `src/review-ui.js`, `src/review-session.js`, `src/style.css`, tests.

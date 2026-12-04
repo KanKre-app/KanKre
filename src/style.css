@@ -210,3 +210,20 @@ textarea#md, textarea.md { background:var(--surface); color:var(--text); font-fa
 #page-indicator { font-weight:700; }
 .fig-bar { margin:var(--space-2) 0; }
 .fig-bar button { min-height:var(--tap); }
+/* Révision */
+.review-list { gap:var(--space-3); }
+.review-card { padding:var(--space-4); }
+.review-card h3 { font-size:1.3rem; margin:0; }
+.review-pages { font-size:1.1875rem; font-weight:700; margin-top:var(--space-2); }
+.review-card button.primary, .review-intro button.primary, .review-empty .btn { width:100%; margin-top:var(--space-4); }
+.review-empty a.btn { text-decoration:none; }
+.review-intro .back { margin-left:calc(var(--space-2) * -1); }
+.review-intro h3 { font-size:1.5rem; margin:var(--space-2) 0; }
+.review-page { padding:var(--space-4); border-radius:var(--radius-lg); }
+.review-page h4 { font-family:var(--font-ui); text-transform:uppercase; letter-spacing:.05em; font-size:.8125rem; }
+.grades { display:grid; grid-template-columns:repeat(auto-fit, minmax(8.5rem, 1fr)); gap:var(--space-2); margin:var(--space-3) 0; }
+.grades button { min-height:3rem; border-color:var(--control-line); }
+.grades button[aria-pressed="true"] { box-shadow:inset 0 0 0 2px var(--surface); }
+.review-done { margin:var(--space-5) 0; }
+.done-msg { display:flex; align-items:center; justify-content:center; gap:var(--space-2); color:var(--ok); font-weight:700; }
+.review-empty svg { width:3rem; height:3rem; stroke-width:1.5; margin-bottom:var(--space-2); }

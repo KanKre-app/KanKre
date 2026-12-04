@@ -439,6 +439,7 @@ try {
   await page.waitForSelector("#review-session .review-page .grades button");
   const shown = await page.evaluate(() => ({ pages: document.querySelectorAll("#review-session .review-page").length, grades: [...document.querySelector("#review-session .grades").children].map(b => b.textContent), hasText: document.querySelector("#review-session .review-page .note").textContent.trim().length > 0 }));
   check(shown.pages >= 1 && shown.hasText && shown.grades.join("|") === "1 · Oublié|2 · Très difficile|3 · Difficile|4 · Bien|5 · Facile", "R6 : « Révéler les pages » affiche les pages avec les notes 1 à 5");
+  check(await page.evaluate(() => [...document.querySelectorAll("#review-session .grades button, #review-session .back, #review-session button.primary")].every(b => b.getBoundingClientRect().height >= 44) && !/[←✓]/.test(document.getElementById("review-session").innerText)), "U6 : séance : boutons ≥ 44 px, plus de glyphes ← ✓");
   const badgeBefore = Number(await page.evaluate(() => document.getElementById("review-badge").textContent));
   await page.evaluate(() => document.querySelector("#review-session .grades button:nth-child(4)").click());
   await page.waitForFunction(() => /Prochaine révision : demain, le/.test(document.querySelector("#review-session .review-next").textContent));

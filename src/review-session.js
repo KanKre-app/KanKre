@@ -3,12 +3,13 @@
 import { renderMarkdown, hydrateDiagrams } from "./render.js";
 import { hydrateFigures, revokeFigureUrls } from "./figures.js";
 import { todayLocal } from "./srs.js";
+import { icon } from "./icons.js";
 import { pagesLabel, whenLabel } from "./review-ui.js";
 
 export const GRADES = [[1, "Oublié"], [2, "Très difficile"], [3, "Difficile"], [4, "Bien"], [5, "Facile"]];
 
 const make = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
-const button = (text, onclick, cls) => { const b = make("button", text, cls); b.type = "button"; b.onclick = onclick; return b; };
+const button = (text, onclick, cls, iconName) => { const b = make("button", text, cls); b.type = "button"; b.onclick = onclick; if (iconName) b.prepend(icon(iconName)); return b; };
 
 async function renderNote(el, note, bag) { // rendu identique à celui de la vue chapitre (HTML assaini par renderMarkdown)
   el.innerHTML = renderMarkdown(note.markdown);
@@ -26,7 +27,7 @@ export function createReviewSession({ lib, root, today = todayLocal, render = re
     cleanup();
     const intro = make("div", null, "review-intro");
     intro.append(
-      button("← Retour à la liste", close, "linklike"),
+      button("Retour à la liste", close, "ghost back", "back"),
       make("h3", `${group.subjectName} › ${group.chapterName}`),
       make("p", "Restitue de tête, sans regarder :", "hint"), make("p", pagesLabel(group), "review-pages"),
     );
@@ -50,7 +51,10 @@ export function createReviewSession({ lib, root, today = todayLocal, render = re
             btns.forEach(x => x.setAttribute("aria-pressed", String(x === b)));
             info.textContent = `Prochaine révision : ${whenLabel(state.due, today())}`;
             rated.add(p.id); onChange?.();
-            if (rated.size === notes.length) done.replaceChildren(make("p", "Chapitre terminé ✓", "lead"), button("Retour à la liste", close, "primary"));
+            if (rated.size === notes.length) {
+              const msg = make("p", "Chapitre terminé", "lead done-msg"); msg.prepend(icon("saved"));
+              done.replaceChildren(msg, button("Retour à la liste", close, "primary"));
+            }
           } catch (e) { onError?.(e); }
         });
         b.setAttribute("aria-pressed", "false"); return b;
@@ -60,7 +64,7 @@ export function createReviewSession({ lib, root, today = todayLocal, render = re
       const showPhoto = button("Voir la photo", () => {
         if (!photo.src) { const u = URL.createObjectURL(n.cropped); urls.push(u); photo.src = u; }
         photo.hidden = !photo.hidden; showPhoto.textContent = photo.hidden ? "Voir la photo" : "Masquer la photo";
-      }, "linklike");
+      }, "ghost", "image");
       sec.append(make("h4", `Page ${p.number} sur ${group.total}`), body, n.cropped ? showPhoto : make("span"), photo, make("p", "Comment t'en es-tu souvenu ?", "hint"), grades, info);
       box.append(sec);
       await render(body, n, bag);

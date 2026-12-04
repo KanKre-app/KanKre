@@ -66,7 +66,7 @@ describe("séance de révision d'un chapitre", () => {
   });
   it("retour avant de noter : rien n'est modifié, la liste est rouverte", async () => {
     const { s, root, group, lib, ids, ev } = await setup(); s.start(group); const before = await lib.getSchedule(ids[0]);
-    btn(root, "← Retour à la liste").click();
+    btn(root, "Retour à la liste").click();
     expect(ev.closed).toBe(1); expect(await lib.getSchedule(ids[0])).toEqual(before);
   });
   it("une erreur de la bibliothèque est remontée à onError", async () => {
@@ -74,6 +74,18 @@ describe("séance de révision d'un chapitre", () => {
     const bad = createReviewSession({ lib: { getNote: async () => { throw new Error("boum"); } }, root, today: () => "2026-12-05", render: async () => ({}), onClose() {}, onChange() {}, onError: e => ev.errors.push(e.message) });
     bad.start(group); btn(root, "Révéler les pages").click(); await vi_waitFor(() => ev.errors.length === 1);
     expect(ev.errors).toEqual(["boum"]);
+  });
+});
+
+describe("séance : icônes plutôt que glyphes", () => {
+  it("retour, photo et fin de séance utilisent des icônes SVG, sans « ← » ni « ✓ »", async () => {
+    const { s, root, group } = await setup(); s.start(group); btn(root, "Révéler les pages").click();
+    await vi_waitFor(() => root.querySelectorAll(".review-page").length === 3);
+    [...root.querySelectorAll(".review-page")].forEach(p => p.querySelectorAll(".grades button")[3].click());
+    await vi_waitFor(() => /Chapitre terminé/.test(root.textContent));
+    expect(root.textContent).not.toMatch(/[←✓]/);
+    expect(root.querySelector(".back svg[aria-hidden=true]")).toBeTruthy(); expect(root.querySelector(".done-msg svg[aria-hidden=true]")).toBeTruthy();
+    expect(btn(root, "Voir la photo").querySelector("svg")).toBeTruthy();
   });
 });
 
