@@ -76,6 +76,10 @@ fausses formes -> il faut masquer les zones de texte avant d'ajuster les formes.
   - locateText : l'encre de chaque libellé est retrouvée sur l'image (amas attribué au libellé qui le contient ; à égalité, plus petite boîte), lettres collées à un trait découpées ; texte propre posé sur la boîte mesurée.
   - keepFigureClusters : groupes d'encre hors de la boîte du schéma écartés ; isForeignLabel : libellés à côté du dessin (paragraphes) non redessinés ; cadre du SVG resserré ; spreadLabels : textes qui se chevauchent écartés.
   - Limites : les libellés « étrangers » ne sont pas encore remis dans la transcription ; un trait coupé sous un mot collé laisse un petit vide ; seuils (6 % / 50 %) à valider sur iPhone.
+- [x] **T6c — Tout repasser à l'encre, sans texte tapé** (décision utilisateur après 2e essai iPhone : boîtes de libellés trop imprécises)
+  - Le texte manuscrit du schéma est repassé comme le dessin ; plus de libellés tapés (donc plus de superposition ni de placement). Retiré : locateText, spreadLabels, isForeignLabel, labelColor.
+  - Texte du cours voisin (« Step 1 »…) : keepFigureClusters ne garde que les groupes d'encre en majorité dans la boîte du schéma OU dans la boîte (agrandie de 30 px) d'un de ses libellés ; le cadre du SVG est resserré sur ce qui reste. Original inchangé.
+  - Limite : un élément du dessin isolé (> 41 px) hors boîte et hors libellés serait perdu ; l'original reste disponible.
 - [ ] (ancien libellé T6) Port JavaScript du vectoriseur + intégration automatique
   - Critères : modules purs testés (seuillage, amincissement, ajustement) ; exécution sur iPhone en temps raisonnable
     (mesuré, avec indicateur de progression) ; lancé pour chaque schéma détecté ; en cas d'échec, l'original reste affiché.

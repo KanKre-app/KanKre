@@ -41,7 +41,7 @@ function getWorker() {
     const p = pending.get(data.id);
     if (!p) return;
     pending.delete(data.id);
-    data.ok ? p.resolve(data.svg) : p.reject(new Error(data.error));
+    data.ok ? p.resolve({ svg: data.svg, view: data.view }) : p.reject(new Error(data.error));
   };
   worker.onerror = e => { // le Worker est inutilisable : on échoue tout ce qui attend, le suivant repartira à zéro
     pending.forEach(p => p.reject(new Error(e.message || "Worker en échec")));
@@ -50,8 +50,14 @@ function getWorker() {
   return worker;
 }
 
+/** Résultat du redessin : le SVG et le rectangle (pixels de la page) que ce SVG couvre, plus serré que le recadrage de départ. */
+function finish(svg, view, rect, scale) {
+  const x = Math.round(rect.x + view[0] / scale), y = Math.round(rect.y + view[1] / scale);
+  return { svg, rect: { x, y, w: Math.max(1, Math.round(view[2] / scale)), h: Math.max(1, Math.round(view[3] / scale)) } };
+}
+
 /**
- * Redessine le schéma découpé : bitmap de la page, rectangle {x,y,w,h}, libellés du modèle. Renvoie le SVG (texte).
+ * Redessine le schéma découpé : bitmap de la page, rectangle {x,y,w,h}, libellés du modèle. Renvoie { svg, rect }.
  * Rejette en cas d'échec : l'appelant garde alors l'original.
  */
 export async function redrawFigure(bmp, rect, labels, figBox = null) {
@@ -64,10 +70,10 @@ export async function redrawFigure(bmp, rect, labels, figBox = null) {
   const id = ctx.getImageData(0, 0, ws.w, ws.h);
   const work = labelsToWork(labels, rect, bmp.width, bmp.height, ws.w / rect.w);
   const fb = boxToWork(figBox, rect, bmp.width, bmp.height, ws.w / rect.w);
-  if (typeof Worker === "undefined") return vectorizeFigure(id, work, [], fb).svg; // secours : sur le fil principal
+  if (typeof Worker === "undefined") { const o = vectorizeFigure(id, work, [], fb); return finish(o.svg, o.view, rect, ws.w / rect.w); } // secours : sur le fil principal
   return new Promise((resolve, reject) => {
     const jobId = nextId++;
-    pending.set(jobId, { resolve, reject });
+    pending.set(jobId, { resolve: o => resolve(finish(o.svg, o.view, rect, ws.w / rect.w)), reject });
     try {
       getWorker().postMessage({ id: jobId, width: id.width, height: id.height, buffer: id.data.buffer, labels: work, ignore: [], figBox: fb }, [id.data.buffer]);
     } catch (e) { pending.delete(jobId); reject(e); }

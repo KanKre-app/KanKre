@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  workSize, WORK_W, components, openRect, maskToPath, extractInk, drawingMask, penLayers, labelColor, vectorizeFigure, rgbToHsv, locateText, keepFigureClusters, isForeignLabel, spreadLabels,
+  workSize, WORK_W, components, openRect, maskToPath, extractInk, drawingMask, penLayers, vectorizeFigure, rgbToHsv, keepFigureClusters,
 } from "../src/vectorize.js";
 
 // ---- page synthétique : papier éclairé en dégradé, lignes de cahier pâles, grain, puis traits dessinés à la main
@@ -84,29 +84,27 @@ describe("extraction de l'encre", () => {
   });
 });
 
-describe("texte et couches de couleur", () => {
+describe("dessin seul et couches de couleur", () => {
   const W = 320, H = 200;
   const scene = () => {
     const img = page(W, H);
     line(img, 20, 30, 150, 30, [30, 30, 30], 2);
     ring(img, 230, 70, 28, [200, 40, 70], 2);
     line(img, 30, 120, 180, 150, [40, 80, 220], 2);   // bleu : une couleur jamais prévue
-    // « texte » rouge dans la boîte de libellé : trois barres
-    for (const x of [60, 72, 84]) line(img, x, 168, x, 186, [200, 40, 70], 1);
+    for (const x of [60, 72, 84]) line(img, x, 168, x, 186, [200, 40, 70], 1); // « texte » manuscrit rouge : repassé comme le reste
     return img;
   };
-  const box = [52, 160, 96, 192];
 
-  it("efface le texte de la boîte du dessin, mais garde un trait qui traverse une boîte imprécise", () => {
+  it("garde tout ce qui est à l'encre, texte manuscrit compris, et retire les zones ignorées", () => {
     const img = scene(), ink = extractInk(img);
-    const m = drawingMask(ink, W, H, [box, [100, 20, 130, 40]]); // 2e boîte coupe la ligne noire (< 55 % de l'amas dedans)
-    expect(m[177 * W + 60]).toBe(0);
+    const m = drawingMask(ink, W, H, [[100, 20, 130, 40]]);
+    expect(m[177 * W + 60]).toBe(1);   // lettre manuscrite conservée
     expect(m[30 * W + 40]).toBe(1);
-    expect(m[30 * W + 115]).toBe(1);
+    expect(m[30 * W + 115]).toBe(0);   // zone ignorée
   });
 
   it("détecte autant de couches que de couleurs de trait, sans liste de couleurs", () => {
-    const img = scene(), ink = extractInk(img), m = drawingMask(ink, W, H, [box]);
+    const img = scene(), ink = extractInk(img), m = drawingMask(ink, W, H);
     const layers = penLayers(img, m);
     expect(layers.length).toBe(3);
     const hues = layers.slice(1).map(l => rgbToHsv(...l.color)[0]).sort((a, b) => a - b);
@@ -115,117 +113,57 @@ describe("texte et couches de couleur", () => {
     expect(hues[1] > 330 || hues[1] < 20).toBe(true); // rouge
     expect(rgbToHsv(...layers[0].color)[1]).toBeLessThan(60); // couche 0 = trait neutre
   });
+});
 
-  it("mesure la couleur d'un libellé sur son encre", () => {
-    const img = scene(), ink = extractInk(img);
-    const [r, g, b] = labelColor(img, ink, box);
-    expect(r).toBeGreaterThan(150);
-    expect(g).toBeLessThan(100);
-    expect(b).toBeLessThan(120);
-    expect(labelColor(img, ink, [200, 5, 240, 20])).toEqual([27, 27, 31]); // boîte vide : noir d'encre
+describe("keepFigureClusters : texte voisin du schéma", () => {
+  const W = 400, H = 100, bar = (m, x0, x1) => { for (let x = x0; x < x1; x++) m[50 * W + x] = 1; };
+  it("écarte les groupes d'encre hors des zones du schéma", () => {
+    const m = new Uint8Array(W * H); bar(m, 20, 120); bar(m, 330, 380); // dessin + texte voisin
+    const out = keepFigureClusters(m, W, H, [[0, 0, 200, 100]]);
+    expect(out[50 * W + 50]).toBe(1);
+    expect(out[50 * W + 350]).toBe(0);
+  });
+  it("garde un groupe éloigné du dessin s'il est dans la zone d'un libellé", () => {
+    const m = new Uint8Array(W * H); bar(m, 20, 120); bar(m, 330, 380); // « close » écrit loin de la flèche
+    const out = keepFigureClusters(m, W, H, [[0, 0, 200, 100], [310, 30, 400, 70]]);
+    expect(out[50 * W + 350]).toBe(1);
+  });
+  it("zones inconnues : rien n'est écarté", () => {
+    const m = new Uint8Array(W * H); bar(m, 20, 120);
+    expect(keepFigureClusters(m, W, H, null)).toBe(m);
+    expect(keepFigureClusters(m, W, H, [])).toBe(m);
   });
 });
 
 describe("vectorizeFigure", () => {
-  it("produit un SVG autonome : contours remplis, libellés en texte à taille unique, échappés", () => {
+  const ink = [20, 20, 22];
+  it("produit un SVG autonome sans aucun texte tapé : le manuscrit est repassé, rien ne se superpose", () => {
     const img = page(320, 200);
     line(img, 20, 30, 150, 30, [30, 30, 30], 2);
     ring(img, 230, 70, 28, [200, 40, 70], 2);
-    const labels = [
-      { text: "burned", kind: "text", box: [20, 100, 90, 124] },
-      { text: "gas <b>&", kind: "text", box: [20, 105, 70, 130] },
-      { text: "T_{high}", kind: "math", box: [200, 108, 260, 136] },
-    ];
+    for (const x of [60, 72, 84]) line(img, x, 120, x, 140, ink, 2); // lettres manuscrites d'un libellé
+    const labels = [{ text: "gas <b>&", kind: "text", box: [50, 110, 100, 150] }];
     const { svg, layers } = vectorizeFigure(img, labels);
     expect(svg.startsWith("<svg")).toBe(true);
     expect(svg).toContain('fill="#fff"');
-    expect(layers.length).toBe(2);
-    expect((svg.match(/<path /g) || []).length).toBe(2);
-    expect(svg).toContain("gas &lt;b&gt;&amp;");
+    expect(svg).not.toContain("<text");
     expect(svg).not.toContain("<b>");
-    expect(svg).toContain("<tspan");
-    const sizes = [...svg.matchAll(/<text [^>]*font-size="([\d.]+)"/g)].map(m => m[1]);
-    expect(sizes[0]).toBe(sizes[1]); // libellés texte : une seule taille
+    expect(layers.length).toBe(2);
   });
   it("une page blanche donne un SVG sans couche", () => {
     const { layers, svg } = vectorizeFigure(page(200, 120), []);
     expect(layers.length).toBe(0);
     expect(svg).not.toContain("<path");
   });
-});
-
-// ---- robustesse aux bo�tes impr�cises du mod�le (retours d'essai iPhone)
-describe("locateText : l'encre r�elle prime sur les bo�tes du mod�le", () => {
-  const W = 400, H = 200;
-  const blob = (m, x0, y0, x1, y1) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) m[y * W + x] = 1; };
-  it("deux bo�tes qui se chevauchent : chaque mot garde sa propre encre (la plus petite bo�te gagne � �galit�)", () => {
-    const ink = new Uint8Array(W * H);
-    blob(ink, 100, 100, 150, 120); // � flame �
-    blob(ink, 190, 100, 230, 120); // � front �
-    // bo�te de � flame � trop large : elle englobe aussi � front �
-    const { tight } = locateText(ink, W, H, [[95, 95, 235, 125], [185, 95, 235, 125]]);
-    expect(tight[0]).toEqual([100, 100, 150, 120]);
-    expect(tight[1]).toEqual([190, 100, 230, 120]);
-  });
-  it("lettres coll�es � un trait : le trait est conserv�, la lettre voisine est coup�e", () => {
-    const ink = new Uint8Array(W * H);
-    blob(ink, 20, 60, 380, 63);     // grand trait horizontal
-    blob(ink, 100, 55, 110, 68);    // � F � pos�e sur le trait (fait partie du grand amas)
-    blob(ink, 125, 50, 140, 70);    // � A � isol�
-    const { erase } = locateText(ink, W, H, [[95, 45, 145, 75]]);
-    expect(erase[60 * W + 105]).toBe(1);  // la lettre coll�e est retir�e
-    expect(erase[61 * W + 300]).toBe(0);  // le trait loin du mot reste
-  });
-  it("aucune lettre isol�e : la bo�te du mod�le est d�coup�e", () => {
-    const ink = new Uint8Array(W * H);
-    blob(ink, 20, 60, 380, 64); // un seul grand amas, le mot est coll� dedans
-    const { erase, tight } = locateText(ink, W, H, [[100, 50, 160, 75]]);
-    expect(tight[0]).toBeNull();
-    expect(erase[62 * W + 130]).toBe(1);
-    expect(erase[62 * W + 300]).toBe(0);
-  });
-});
-
-describe("texte voisin du sch�ma", () => {
-  it("keepFigureClusters �carte les groupes d'encre hors de la bo�te du sch�ma", () => {
-    const W = 300, H = 100, m = new Uint8Array(W * H);
-    for (let x = 20; x < 120; x++) m[50 * W + x] = 1;
-    for (let x = 230; x < 280; x++) m[50 * W + x] = 1; // texte voisin
-    const out = keepFigureClusters(m, W, H, [0, 0, 150, 100]);
-    expect(out[50 * W + 50]).toBe(1);
-    expect(out[50 * W + 250]).toBe(0);
-    expect(keepFigureClusters(m, W, H, null)).toBe(m); // bo�te inconnue : rien d'�cart�
-  });
-  it("isForeignLabel : l�gende sous le dessin gard�e, paragraphe � c�t� �cart�", () => {
-    const draw = [50, 90, 550, 260];
-    expect(isForeignLabel([200, 290, 260, 330], draw)).toBe(false); // sous le tube
-    expect(isForeignLabel([300, 150, 340, 190], draw)).toBe(false); // dedans
-    expect(isForeignLabel([600, 150, 780, 190], draw)).toBe(true);  // colonne de texte � droite
-    expect(isForeignLabel([10, 10, 20, 20], null)).toBe(false);
-  });
-  it("vectorizeFigure : le texte voisin n'appara�t pas, le libell� coll� n'est pas dessin� deux fois", () => {
-    const img = page(700, 300);
-    ring(img, 120, 150, 70, [20, 20, 22]);
-    line(img, 120, 80, 420, 80, [20, 20, 22]); line(img, 120, 220, 420, 220, [20, 20, 22]);
-    line(img, 190, 140, 215, 170, [20, 20, 22], 3); // lettre coll�e sur le dessin
-    line(img, 620, 100, 690, 100, [20, 20, 22], 3);  // texte voisin, hors du sch�ma
-    const r = vectorizeFigure(img, [{ text: "A", kind: "text", box: [180, 130, 230, 180] }], [], [40, 40, 450, 260]);
-    expect(r.width).toBeLessThan(560);                // cadre resserr� : le texte voisin a disparu
-    expect(r.svg.match(/<text /g)).toHaveLength(1);
-  });
-});
-describe("spreadLabels", () => {
-  const mk = (text, x0, x1) => ({ l: { text, kind: "text" }, box: [x0, 100, x1, 120] });
-  it("�carte deux textes qui se marchent dessus, sans toucher � ceux qui sont libres", () => {
-    const s = [mk("flame", 100, 180), mk("front", 150, 230), mk("gas", 400, 440)];
-    spreadLabels(s, 20);
-    const half = t => (t.length * 20 * 0.52) / 2, c = b => (b[0] + b[2]) / 2;
-    expect(c(s[1].box) - half("front") - (c(s[0].box) + half("flame"))).toBeGreaterThanOrEqual(-0.01);
-    expect(s[2].box).toEqual([400, 100, 440, 120]);
-  });
-  it("ne d�place pas des textes sur des lignes diff�rentes", () => {
-    const a = mk("un", 100, 150), b = { l: { text: "deux", kind: "text" }, box: [100, 200, 150, 220] };
-    spreadLabels([a, b], 20);
-    expect(a.box[0]).toBe(100); expect(b.box[0]).toBe(100);
+  it("le texte du cours voisin du schéma est écarté et le cadre du SVG resserré, sans perdre un libellé écrit à l'écart", () => {
+    const img = page(900, 300);
+    ring(img, 120, 150, 70, ink);
+    line(img, 120, 80, 420, 80, ink); line(img, 120, 220, 420, 220, ink);
+    line(img, 560, 60, 620, 60, ink, 3);   // « close » écrit à l'écart (libellé du schéma)
+    line(img, 820, 150, 890, 150, ink, 3); // « Step 1 » : texte du cours voisin
+    const r = vectorizeFigure(img, [{ text: "close", kind: "text", box: [540, 40, 640, 80] }], [], [40, 40, 450, 260]);
+    expect(r.view[0] + r.view[2]).toBeLessThan(700);        // le cadre s'arrête avant le texte voisin
+    expect(r.view[0] + r.view[2]).toBeGreaterThan(620);     // mais inclut « close »
+    expect(r.layers[0].pixels).toBeGreaterThan(0);
   });
 });

@@ -202,7 +202,7 @@ export async function hydrateFigures(root, pageBlob) {
       bOrig.addEventListener("click", () => show(false));
       bRedo.addEventListener("click", () => show(true));
       // Redessin automatique de chaque schéma (local, gratuit) ; en cas d'échec l'original reste affiché.
-      redrawFigure(bmp, rect, data.labels, data.box).then(svg => {
+      redrawFigure(bmp, rect, data.labels, data.box).then(({ svg }) => {
         const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
         urls.push(url); redoUrl = url;
         bRedo.disabled = false; bRedo.title = ""; bRedo.textContent = "Redessiné";

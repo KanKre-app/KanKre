@@ -246,107 +246,33 @@ export function extractInk(img, norm = normalizeIllumination(img).norm) {
   return dropComponents(ink, w, h, s => s.area < 18);
 }
 
-// ---------------------------------------------------------------- texte, poussières
-const inBox = (x, y, boxes, m) => boxes.some(([x0, y0, x1, y1]) => x >= x0 - m && x < x1 + m && y >= y0 - m && y < y1 + m);
-
-/** Efface les amas d'encre qui sont (en majorité) dans une boîte de libellé : ce sont les lettres. Un trait du dessin qui ne
- *  fait que traverser une boîte imprécise est conservé en entier. */
-export function eraseText(ink, w, h, boxes, margin = 5, frac = 0.55) {
-  const out = Uint8Array.from(ink);
-  dropComponents(out, w, h, (s, id, labels) => {
-    let inside = 0;
-    for (let y = s.y0; y <= s.y1; y++) for (let x = s.x0; x <= s.x1; x++) if (labels[y * w + x] === id && inBox(x, y, boxes, margin)) inside++;
-    return inside / s.area >= frac;
-  });
-  return out;
-}
+// ---------------------------------------------------------------- dessin seul, poussières
+const inBox = (x, y, boxes) => boxes.some(([x0, y0, x1, y1]) => x >= x0 && x < x1 && y >= y0 && y < y1);
 
 /**
- * Retrouve l'encre de chaque libellé SANS faire confiance à sa boîte (celles du modèle sont approximatives, parfois
- * chevauchantes). Chaque amas d'encre est attribué au libellé qui en contient le plus (au moins `frac` de ses pixels ;
- * à égalité, la plus petite boîte gagne). Les lettres collées à un trait (amas trop grand) sont retirées par une
- * découpe autour des lettres déjà trouvées, ou, si aucune lettre n'a été trouvée, dans la boîte du modèle.
- * Renvoie { erase: masque 0/1 à retirer de l'encre, tight: [boîte [x0,y0,x1,y1] mesurée sur l'encre | null] par libellé }.
+ * Garde seulement les groupes d'encre (traits à moins de `gap` px les uns des autres) situés en majorité dans l'une des
+ * zones `keep` ([x0,y0,x1,y1]). Les zones sont la boîte du schéma donnée par le modèle et celles de ses libellés (le texte
+ * manuscrit d'un schéma fait partie du dessin) ; le texte du cours voisin (« Step 1 »…) n'en fait pas partie et disparaît.
+ * Liste vide ou absente : rien n'est écarté.
  */
-export function locateText(ink, w, h, boxes, margin = 5, frac = 0.55) {
-  const n = boxes.length, erase = new Uint8Array(w * h), tight = new Array(n).fill(null);
-  const area = boxes.map(b => (b ? (b[2] - b[0]) * (b[3] - b[1]) : Infinity));
-  const { labels, stats } = components(ink, w, h);
-  const owner = new Int32Array(stats.length).fill(-1);
-  stats.forEach((s, id) => {
-    if (!s) return;
-    const cand = []; // libellés dont la boîte touche l'amas
-    boxes.forEach((b, k) => { if (b && s.x1 >= b[0] - margin && s.x0 < b[2] + margin && s.y1 >= b[1] - margin && s.y0 < b[3] + margin) cand.push(k); });
-    if (!cand.length) return;
-    const cnt = new Array(n).fill(0);
-    for (let y = s.y0; y <= s.y1; y++) for (let x = s.x0; x <= s.x1; x++) {
-      if (labels[y * w + x] !== id) continue;
-      for (const k of cand) { const b = boxes[k]; if (x >= b[0] - margin && x < b[2] + margin && y >= b[1] - margin && y < b[3] + margin) cnt[k]++; }
-    }
-    let best = -1;
-    for (const k of cand) if (cnt[k] / s.area >= frac && (best < 0 || cnt[k] > cnt[best] || (cnt[k] === cnt[best] && area[k] < area[best]))) best = k;
-    owner[id] = best;
-  });
-  const own = Array.from({ length: n }, () => new Uint8Array(w * h)), hasOwn = new Array(n).fill(false);
-  for (let i = 0; i < ink.length; i++) {
-    const o = labels[i] ? owner[labels[i]] : -1;
-    if (o < 0) continue;
-    erase[i] = 1; own[o][i] = 1; hasOwn[o] = true;
-    const x = i % w, y = (i / w) | 0, t = tight[o];
-    if (!t) tight[o] = [x, y, x + 1, y + 1];
-    else { if (x < t[0]) t[0] = x; if (y < t[1]) t[1] = y; if (x + 1 > t[2]) t[2] = x + 1; if (y + 1 > t[3]) t[3] = y + 1; }
-  }
-  // lettres collées à un trait : découpe autour des lettres trouvées (bornée à la boîte du modèle), sinon dans toute la boîte
-  const cut = (x0, y0, x1, y1) => { for (let y = Math.max(0, y0); y < Math.min(h, y1); y++) for (let x = Math.max(0, x0); x < Math.min(w, x1); x++) if (ink[y * w + x]) erase[y * w + x] = 1; };
-  boxes.forEach((b, k) => {
-    if (!b) return;
-    const t = tight[k];
-    if (t) {
-      const r = Math.max(8, Math.round((t[3] - t[1]) * 0.8)), ry = Math.round(r / 2);
-      cut(Math.max(t[0] - r, b[0] - margin), Math.max(t[1] - ry, b[1] - margin), Math.min(t[2] + r, b[2] + margin), Math.min(t[3] + ry, b[3] + margin));
-    } else cut(b[0] + 2, b[1] + 2, b[2] - 2, b[3] - 2);
-  });
-  return { erase, tight };
-}
-
-/** Garde seulement les groupes d'encre (traits à moins de `gap` px les uns des autres) situés en majorité dans `figBox`. */
-export function keepFigureClusters(shape, w, h, figBox, gap = 41) {
-  if (!figBox) return shape;
+export function keepFigureClusters(shape, w, h, keep, gap = 41) {
+  if (!keep || !keep.length) return shape;
   const { labels, stats } = components(dilate(shape, w, h, gap, gap), w, h);
   const total = new Float64Array(stats.length), inside = new Float64Array(stats.length);
   for (let i = 0; i < shape.length; i++) {
     if (!shape[i] || !labels[i]) continue;
-    const x = i % w, y = (i / w) | 0;
     total[labels[i]]++;
-    if (x >= figBox[0] && x < figBox[2] && y >= figBox[1] && y < figBox[3]) inside[labels[i]]++;
+    if (inBox(i % w, (i / w) | 0, keep)) inside[labels[i]]++;
   }
   const out = new Uint8Array(w * h);
   for (let i = 0; i < shape.length; i++) if (shape[i] && labels[i] && inside[labels[i]] / total[labels[i]] >= 0.5) out[i] = 1;
   return out;
 }
 
-/** Un libellé est « étranger » au schéma (texte voisin, paragraphe) s'il ne touche pas le dessin élargi de 6 % en largeur
- *  et de 50 % en hauteur (les légendes sont sous ou sur le dessin, pas à côté). */
-export function isForeignLabel(box, drawBox, ratioX = 0.06, ratioY = 0.5) {
-  if (!drawBox) return false;
-  const ex = (drawBox[2] - drawBox[0]) * ratioX, ey = (drawBox[3] - drawBox[1]) * ratioY;
-  return !(box[2] > drawBox[0] - ex && box[0] < drawBox[2] + ex && box[3] > drawBox[1] - ey && box[1] < drawBox[3] + ey);
-}
-
-/** Retire les petits morceaux d'encre voisins d'un libellé (queues de lettres qui dépassent de la boîte). */
-function removeDebris(mask, w, h, boxes, near = 8, maxDiag = 80) {
-  return dropComponents(mask, w, h, s => {
-    const bw = s.x1 - s.x0 + 1, bh = s.y1 - s.y0 + 1;
-    if (Math.hypot(bw, bh) > maxDiag) return false;
-    return boxes.some(([bx0, by0, bx1, by1]) => Math.hypot(Math.max(0, bx0 - (s.x0 + bw), s.x0 - bx1), Math.max(0, by0 - (s.y0 + bh), s.y0 - by1)) <= near);
-  });
-}
-
-/** Dessin seul : sans texte, sans zones ignorées, sans poussières. Masque 0/1. */
-export function drawingMask(ink, w, h, boxes, ignore = []) {
-  let m = eraseText(ink, w, h, boxes);
+/** Dessin seul : sans zones ignorées, sans poussières. Le texte manuscrit du schéma est conservé (il est repassé comme le reste). */
+export function drawingMask(ink, w, h, ignore = []) {
+  let m = Uint8Array.from(ink);
   for (const [x0, y0, x1, y1] of ignore) for (let y = Math.max(0, y0 - 5); y < Math.min(h, y1 + 5); y++) for (let x = Math.max(0, x0 - 5); x < Math.min(w, x1 + 5); x++) m[y * w + x] = 0;
-  m = removeDebris(m, w, h, boxes);
   m = closeRect(m, w, h, 3);
   dropComponents(m, w, h, s => s.area < 22);
   // poussière : petit amas sans aucune autre encre à 30 px (les tirets d'un pointillé ont des voisins)
@@ -500,28 +426,8 @@ export function maskToPath(mask, w, h, { iso = 0.45, eps = 0.35, minArea = 6 } =
   return parts.join(" ");
 }
 
-// ---------------------------------------------------------------- libellés et SVG
-const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// ---------------------------------------------------------------- SVG
 const hex = ([r, g, b]) => "#" + [r, g, b].map(v => Math.max(0, Math.min(255, v | 0)).toString(16).padStart(2, "0")).join("");
-const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor((s.length - 1) / 2)] : 20; };
-
-/** Couleur du texte d'un libellé, mesurée sur l'encre de sa boîte. Noir d'encre si trop peu d'encre. */
-export function labelColor(img, ink, box, margin = 3) {
-  const { width: w, height: h } = img, [x0, y0, x1, y1] = box, m = new Uint8Array(w * h);
-  let n = 0;
-  for (let y = Math.max(0, y0 - margin); y < Math.min(h, y1 + margin); y++) for (let x = Math.max(0, x0 - margin); x < Math.min(w, x1 + margin); x++) if (ink[y * w + x]) { m[y * w + x] = 1; n++; }
-  return n < 30 ? [27, 27, 31] : layerColor(img, m);
-}
-
-const FONT = 'system-ui,Arial,sans-serif';
-function labelSvg(l, color, gfs) {
-  const [x0, y0, x1, y1] = l.box, hh = y1 - y0, fill = hex(color), sub = /^(.+?)_\{(.+)\}$/.exec(l.text);
-  if (l.kind === "math" && sub) {
-    const fs = gfs * 1.3;
-    return `<text x="${(x0 + 2).toFixed(1)}" y="${(y0 + hh * 0.58).toFixed(1)}" font-size="${fs.toFixed(1)}" fill="${fill}" font-family="${FONT}" font-style="italic">${esc(sub[1])}<tspan font-size="${(fs * 0.62).toFixed(1)}" dy="${(fs * 0.22).toFixed(1)}" font-style="normal">${esc(sub[2])}</tspan></text>`;
-  }
-  return `<text x="${((x0 + x1) / 2).toFixed(1)}" y="${(y1 - hh * 0.22).toFixed(1)}" font-size="${gfs.toFixed(1)}" fill="${fill}" text-anchor="middle" font-family="${FONT}">${esc(l.text)}</text>`;
-}
 
 /** Boîte englobante d'un masque 0/1 : [x0,y0,x1,y1] (x1,y1 exclus) ou null s'il est vide. */
 function maskBox(mask, w, h) {
@@ -530,64 +436,27 @@ function maskBox(mask, w, h) {
   return x1 < 0 ? null : [x0, y0, x1 + 1, y1 + 1];
 }
 
-/** Boîte où poser le texte propre : mesurée sur l'encre (hauteur toujours ; largeur si elle est plausible, sinon celle du modèle). */
-function placementBox(gem, tight) {
-  if (!tight) return gem;
-  const wide = tight[2] - tight[0] >= 0.6 * (gem[2] - gem[0]);
-  return [wide ? tight[0] : gem[0], tight[1], wide ? tight[2] : gem[2], tight[3]];
-}
-
-/** Écarte horizontalement les textes qui se chevauchent (largeur estimée : 0,52 em par caractère). Modifie shown[].box. */
-export function spreadLabels(shown, fs, rounds = 12) {
-  const items = shown.filter(s => s.l.kind !== "math");
-  const tw = s => String(s.l.text).length * fs * 0.52;
-  for (let r = 0; r < rounds; r++) {
-    let moved = false;
-    for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
-      const a = items[i], b = items[j];
-      if (Math.abs((a.box[1] + a.box[3]) / 2 - (b.box[1] + b.box[3]) / 2) > fs * 0.9) continue; // pas sur la même ligne
-      const ca = (a.box[0] + a.box[2]) / 2, cb = (b.box[0] + b.box[2]) / 2, left = ca <= cb ? a : b, right = left === a ? b : a;
-      const cl = (left.box[0] + left.box[2]) / 2 + tw(left) / 2, cr = (right.box[0] + right.box[2]) / 2 - tw(right) / 2, over = cl - cr;
-      if (over <= 0) continue;
-      const d = over / 2 + 1;
-      left.box = [left.box[0] - d, left.box[1], left.box[2] - d, left.box[3]];
-      right.box = [right.box[0] + d, right.box[1], right.box[2] + d, right.box[3]];
-      moved = true;
-    }
-    if (!moved) break;
-  }
-  return shown;
-}
-
 /**
- * Redessine un schéma. img : {data, width, height} à la taille de travail ; labels : [{text, kind, box:[x0,y0,x1,y1]}] en pixels
- * de travail (les boîtes sont des indications : l'encre réelle est retrouvée sur l'image) ; ignore : zones à ne pas repasser ;
- * figBox : boîte du dessin donnée par le modèle (null = inconnue). Les libellés sans boîte ne sont pas replacés.
- * Renvoie { svg, layers:[{color,pixels}], width, height, foreign:[indices des libellés hors schéma] }.
+ * Redessine un schéma en « repassant » tout ce qui est à l'encre, texte manuscrit compris : aucun texte tapé n'est ajouté,
+ * donc rien à placer, rien qui se chevauche. img : {data, width, height} à la taille de travail ; labels : [{box:[x0,y0,x1,y1]}]
+ * en pixels de travail (indications de zone seulement) ; ignore : zones à ne pas repasser ; figBox : boîte du dessin donnée
+ * par le modèle (null = inconnue : rien n'est écarté).
+ * Renvoie { svg, layers:[{color,pixels}], width, height, view:[x,y,w,h] } ; view = cadre du SVG en pixels de travail.
  */
 export function vectorizeFigure(img, labels = [], ignore = [], figBox = null) {
-  const { width: w, height: h } = img;
-  const placed = labels.filter(l => l.box);
+  const { width: w, height: h } = img, pad = 14;
   const ink = extractInk(img);
-  const loc = locateText(ink, w, h, placed.map(l => l.box));
-  const bare = Uint8Array.from(ink, (v, i) => (v && !loc.erase[i] ? 1 : 0));
-  const pboxes = placed.map((l, k) => placementBox(l.box, loc.tight[k]));
-  let shape = drawingMask(bare, w, h, pboxes, ignore);
-  shape = keepFigureClusters(shape, w, h, figBox);
-  const layers = penLayers(img, shape);
-  const drawBox = maskBox(shape, w, h);
-  const foreign = [], shown = [];
-  placed.forEach((l, k) => { if (isForeignLabel(pboxes[k], drawBox)) foreign.push(labels.indexOf(l)); else shown.push({ l, box: pboxes[k], tight: loc.tight[k] }); });
-  const gfs = median(shown.filter(s => s.l.kind !== "math").map(s => (s.box[3] - s.box[1]) * 0.72));
-  spreadLabels(shown, gfs);
-  // cadre du SVG : dessin + libellés conservés (le texte voisin n'y figure plus)
-  const all = [drawBox, ...shown.map(s => s.box)].filter(Boolean), pad = 14;
-  const vx0 = all.length ? Math.max(0, Math.min(...all.map(b => b[0])) - pad) : 0, vy0 = all.length ? Math.max(0, Math.min(...all.map(b => b[1])) - pad) : 0;
-  const vx1 = all.length ? Math.min(w, Math.max(...all.map(b => b[2])) + pad) : w, vy1 = all.length ? Math.min(h, Math.max(...all.map(b => b[3])) + pad) : h;
+  let shape = drawingMask(ink, w, h, ignore);
+  // zones du schéma : boîte du modèle + boîtes de ses libellés (agrandies : les boîtes sont imprécises)
+  const grow = ([x0, y0, x1, y1], m) => [x0 - m, y0 - m, x1 + m, y1 + m];
+  const keep = figBox ? [figBox, ...labels.filter(l => l.box).map(l => grow(l.box, 30))] : null;
+  shape = keepFigureClusters(shape, w, h, keep);
+  const layers = penLayers(img, shape), box = maskBox(shape, w, h);
+  const vx0 = box ? Math.max(0, box[0] - pad) : 0, vy0 = box ? Math.max(0, box[1] - pad) : 0;
+  const vx1 = box ? Math.min(w, box[2] + pad) : w, vy1 = box ? Math.min(h, box[3] + pad) : h;
   const vw = vx1 - vx0, vh = vy1 - vy0;
   const parts = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vx0} ${vy0} ${vw} ${vh}" width="${vw}" height="${vh}"><rect x="${vx0}" y="${vy0}" width="${vw}" height="${vh}" fill="#fff"/>`];
   for (const L of layers) parts.push(`<path fill="${hex(L.color)}" fill-rule="evenodd" d="${maskToPath(L.mask, w, h)}"/>`);
-  for (const s of shown) parts.push(labelSvg({ ...s.l, box: s.box }, labelColor(img, ink, s.tight || s.box), gfs));
   parts.push("</svg>");
-  return { svg: parts.join("\n"), layers: layers.map(L => ({ color: L.color, pixels: L.pixels })), width: vw, height: vh, foreign };
+  return { svg: parts.join("\n"), layers: layers.map(L => ({ color: L.color, pixels: L.pixels })), width: vw, height: vh, view: [vx0, vy0, vw, vh] };
 }
