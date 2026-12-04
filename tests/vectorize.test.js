@@ -115,6 +115,19 @@ describe("dessin seul et couches de couleur", () => {
   });
 });
 
+describe("lumière chaude", () => {
+  it("l'encre noire reste noire quand la photo est teintée (papier jaune), au lieu de devenir ocre", () => {
+    const W = 320, H = 200, img = page(W, H);
+    for (let i = 0; i < W * H; i++) { img.data[i * 4] = Math.min(255, img.data[i * 4] * 1.0); img.data[i * 4 + 2] = img.data[i * 4 + 2] * 0.62; } // dominante chaude
+    line(img, 20, 30, 250, 30, [80, 70, 48], 2); line(img, 20, 90, 250, 150, [80, 70, 48], 2); ring(img, 200, 120, 30, [80, 70, 48], 2); // encre = papier x 0,35
+    const m = drawingMask(extractInk(img), W, H), layers = penLayers(img, m);
+    expect(layers.length).toBe(1);
+    const [r, g, b] = layers[0].color;
+    expect(Math.max(r, g, b)).toBeLessThan(50);
+    expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThan(10);
+  });
+});
+
 describe("keepFigureClusters : texte voisin du schéma", () => {
   const W = 400, H = 100, bar = (m, x0, x1) => { for (let x = x0; x < x1; x++) m[50 * W + x] = 1; };
   it("écarte les groupes d'encre hors des zones du schéma", () => {

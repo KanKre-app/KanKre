@@ -1,4 +1,4 @@
-﻿// Redessin d'un schéma manuscrit : « repasser sur le dessin ».
+// Redessin d'un schéma manuscrit : « repasser sur le dessin ».
 // On extrait l'encre du dessin (sans fond de papier, sans lignes du cahier, sans le texte), on la classe par couleur de
 // trait (toute couleur : les teintes sont détectées, pas listées), puis on redessine des contours lisses en SVG sur fond
 // blanc. Les libellés sont replacés en texte, d'une seule taille, dans la couleur mesurée sur le manuscrit.
@@ -155,13 +155,17 @@ function labAB(r, g, b) {
 }
 
 /** Couleur d'un trait : moyenne du quart le plus sombre des pixels du masque, rendue plus franche. Renvoie [r,g,b]. */
-export function layerColor(img, mask) {
-  const { data } = img, lums = [], idx = [];
+export function layerColor(img, mask, bgs = null, neutral = false) {
+  // bgs : fond du papier par canal (balance des blancs : une photo à lumière chaude teinte l'encre noire) ; neutral : couche noire/grise
+  const raw = img.data, n0 = img.width * img.height, lums = [], idx = [];
+  const data = bgs ? new Uint8ClampedArray(raw.length) : raw;
+  if (bgs) for (let i = 0; i < n0; i++) if (mask[i]) for (let c = 0; c < 3; c++) data[i * 4 + c] = Math.min(255, (raw[i * 4 + c] * 255) / Math.max(bgs[c][i], 1));
   for (let i = 0; i < mask.length; i++) if (mask[i]) { idx.push(i); lums.push(0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2]); }
   if (!idx.length) return [0, 0, 0];
   const sorted = [...lums].sort((a, b) => a - b), thr = sorted[Math.floor(0.25 * (sorted.length - 1))];
   let r = 0, g = 0, b = 0, n = 0;
   idx.forEach((p, k) => { if (lums[k] <= thr) { r += data[p * 4]; g += data[p * 4 + 1]; b += data[p * 4 + 2]; n++; } });
+  if (neutral) { const l = Math.min(38, Math.max(0, (0.299 * r + 0.587 * g + 0.114 * b) / n)); return [l, l, Math.min(255, l + 2)].map(Math.round); }
   let [h, s, v] = rgbToHsv(r / n, g / n, b / n);
   if (s > 60) { s = Math.max(s, 190); v = Math.min(Math.max(v, 190), 225); } else { s = Math.min(s, 40); v = Math.min(v, 38); }
   return hsvToRgb(h, s, v);
@@ -340,7 +344,7 @@ export function penLayers(img, shape) {
   for (let k = 0; k < K; k++) {
     const mask = new Uint8Array(n); let cnt = 0;
     for (let i = 0; i < n; i++) if (shape[i] && cls[i] === k) { mask[i] = 1; cnt++; }
-    if (cnt >= 40) layers.push({ mask, color: layerColor(img, mask), pixels: cnt });
+    if (cnt >= 40) layers.push({ mask, color: layerColor(img, mask, bgs, k === 0), pixels: cnt });
   }
   return layers;
 }
