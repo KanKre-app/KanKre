@@ -63,3 +63,33 @@ sur iPhone. Retours utilisateur après essai iPhone :
 ## Questions ouvertes
 - Réglées : seuil de fidélité (jugement visuel de l'utilisateur) ; code JavaScript pur retenu pour le vectoriseur (pas d'OpenCV.js).
 - Aucune.
+
+# Plan — Révision espacée
+
+Spec : `SPEC-revision.md` (approuvée). Tâches et critères : `tasks/todo.md`, Phase D (R1 à R7).
+
+## Aperçu
+Nouvel onglet « Réviser » : chaque jour, la liste des chapitres et des numéros de pages à restituer de tête, un bouton pour révéler les pages, une note de 1 à 5 par page qui décale sa prochaine révision (SM-2 simplifié, jours entiers). Tout reste sur l'appareil et dans la sauvegarde ZIP.
+
+## Décisions d'architecture
+- **Logique pure d'abord** (`src/srs.js`) : `(état, note, jour) -> état`, jour passé en paramètre (format `AAAA-MM-JJ` local). Testable sans navigateur ni horloge.
+- **Planning dans une table à part `schedule`** (clé = id de la page) : les tables existantes ne sont pas modifiées, comme pour `photos` ; migration v1 -> v2 ne fait qu'ajouter la table et la remplir.
+- **L'horloge est injectée** dans `openLibrary(factory, name, { today })` (défaut : jour local du système) : les tests simulent plusieurs jours, et le test navigateur remplace `Date` avant le chargement.
+- **Correction de la note du jour** : l'état d'avant la révision est conservé dans l'enregistrement (`prev`) ; noter à nouveau le même jour recalcule depuis `prev`.
+- **La liste du jour est fournie par la bibliothèque sans titre ni contenu** (`dueGroups`) : la règle « on ne voit pas la page avant de révéler » est garantie par les données renvoyées, pas seulement par l'affichage.
+- **Révélation** : on réutilise le rendu de la vue chapitre (`createPage`) en lecture seule plutôt que d'écrire un second rendu ; si cela exige trop de changements dans `page-view.js`, on retient un rendu minimal (texte rendu + accès à la photo) et on le note.
+
+## Ordre et dépendances
+R1 (pur) -> R2 (stockage, migration) -> R3 (dues, notation) -> checkpoint D1 -> R4 (sauvegarde, parallélisable avec R5) / R5 (onglet, liste) -> R6 (révélation, notes) -> R7 (clôture) -> checkpoint D2.
+
+## Risques
+| Risque | Impact | Mitigation |
+|---|---|---|
+| Migration IndexedDB v1 -> v2 : si elle échoue ou est bloquée, l'utilisateur perd l'accès à ses cours | Élevé | Test sur une vraie base v1 fabriquée à la main ; la migration est dans la transaction de mise à jour (tout ou rien) ; message clair si une autre fenêtre bloque ; sauvegarde ZIP conseillée avant la mise à jour |
+| Ancienne version du site en cache (service worker) face à la base v2 : erreur de version | Moyen | Le nouveau service worker prend la main tout de suite ; message explicite « recharge l'application » en cas d'erreur de version |
+| Afflux le premier jour (toutes les pages demain) | Faible | Décision de l'utilisateur ; plafond quotidien reporté dans la spec |
+| Changement de jour pendant que l'app est ouverte (minuit) | Faible | La liste se recalcule à l'ouverture de l'onglet et au retour au premier plan |
+| Régression de la bibliothèque (ordre, suppression, sauvegarde) | Moyen | 169 tests + test navigateur existants restent verts à chaque tâche ; ajouts testés avant le code |
+
+## Questions ouvertes
+Aucune (réponses de l'utilisateur dans la spec).

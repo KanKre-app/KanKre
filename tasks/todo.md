@@ -37,7 +37,7 @@ fausses formes -> il faut masquer les zones de texte avant d'ajuster les formes.
     s'affiche avec bascule « Original / Redessiné » (l'original est toujours disponible) ; boîte invalide -> pas de découpe.
   - Vérification : test unitaire de la conversion box_2d -> pixels (ordre, bornes, marge) ; e2e avec réponse simulée.
   - Dépendances : aucune. Fichiers : `src/figures.js`, `src/gemini.js`, `src/prompt.js`, `src/render.js`, `src/main.js`. Taille : M.
-- [~] **T5 — Prototype du vectoriseur (Python/OpenCV, hors application)** — porte de décision
+- [x] **T5 — Prototype du vectoriseur (Python/OpenCV, hors application)** — porte de décision (clos ci-dessous)
   - Résultat prototype : F1 0,99 sur les 2 schémas (rappel 0,985–0,990, précision 0,988–0,998, tolérance 3 px),
     0 collision de libellés, identique avec boîtes de libellés décalées de ±16 % ; reste : jugement visuel utilisateur.
   - Retour utilisateur (v1 refusée) : pointillés cassés/non rouges, doubles flèches fausses, jonctions du tube ouvertes,
@@ -124,3 +124,45 @@ fausses formes -> il faut masquer les zones de texte avant d'ajuster les formes.
 ## Process
 - [x] Dépôt git initialisé, un commit par tranche ; `.gitignore` protège photos, clés et `tests/*.md` ; poussée faite par l'utilisateur
 - [x] `CONSTRAINTS.md` (socle, couverture en cliquet 58.2 %, `npm audit`, gitleaks en CI ; accessibilité et performance écartées) + `scripts/floor-guard.mjs`, `scripts/check-coverage.mjs`, `npm run check:fast|task|full`, `CLAUDE.md`. À vérifier au premier push : l'action gitleaks tourne bien en CI (non testable en local).
+
+## Phase D — Révision espacée (spec : `SPEC-revision.md`, plan : `tasks/plan.md`)
+
+- [ ] **R1 — Algorithme pur `src/srs.js`** (S)
+  - Acceptance : états initiaux ; notes 1 à 5 -> intervalle/facilité/date attendus (tableau) ; 4,4,4 -> 1, 3, 8 jours ; échec -> 1 jour ; `ease` plancher 1,3 ; intervalle plafonné à 365 ; corriger la note du jour = une seule révision ; aucune horloge cachée.
+  - Verify : `npx vitest run tests/srs.test.js` (échec d'abord) ; `npm run check:task`.
+  - Files : `src/srs.js`, `tests/srs.test.js`.
+- [ ] **R2 — Stockage : table `schedule`, migration v1 -> v2, cycle de vie** (M)
+  - Acceptance : base v2 ; pages existantes planifiées pour demain à la migration, sans toucher aux autres tables (matières, chapitres, pages, photos intacts) ; une page créée est due demain ; supprimer page/chapitre/matière supprime les plannings ; déplacer une page entre chapitres conserve le sien.
+  - Verify : `npx vitest run tests/library.test.js` (migration testée en ouvrant une vraie base v1 fabriquée à la main) ; `npm run check:task`.
+  - Files : `src/library.js`, `tests/library.test.js`.
+  - Dépend de : R1.
+- [ ] **R3 — Pages dues, regroupement et notation** (M)
+  - Acceptance : `dueGroups(today)` -> matière › chapitre, numéros de pages = position dans le chapitre, retard d'abord, sans titre ni contenu ; `dueCount(today)` ; `nextDue(today)` pour l'état vide ; `rate(noteId, grade, today)` applique `srs` et conserve l'état d'avant pour la correction du jour ; note invalide ou page inconnue rejetée.
+  - Verify : tests `library` (réordonnancement, retard, correction) ; `npm run check:task`.
+  - Files : `src/library.js`, `src/srs.js` (regroupement pur), tests.
+  - Dépend de : R2.
+
+### Checkpoint D1 (logique complète)
+- [ ] Tests verts, build sans erreur, `check:task` propre ; migration v1 -> v2 vérifiée ; rien de l'existant ne régresse (169 tests + test navigateur).
+
+- [ ] **R4 — Sauvegarde ZIP avec planning** (S)
+  - Acceptance : `dump`/`restore` incluent `schedule` ; `kankre.json` : champ facultatif `schedule` (version inchangée, ancienne sauvegarde acceptée) ; l'import n'écrase jamais un planning existant, planifie pour demain une page importée sans planning ; planning hostile (types faux, date invalide, id inconnu) ignoré ou rejeté sans écriture partielle.
+  - Verify : `npx vitest run tests/library.test.js tests/backup.test.js`.
+  - Files : `src/library.js`, `src/backup.js`, tests.
+  - Dépend de : R2.
+- [ ] **R5 — Onglets « Mes cours » / « Réviser », pastille et liste du jour** (M)
+  - Acceptance : barre d'onglets sous l'en-tête de l'accueil ; pastille = pages dues (absente à 0) ; liste groupée matière › chapitre avec « Pages 2, 3, 5 sur 6 » et bouton « Réviser » ; aucun titre ni contenu de page ; état vide avec prochaine date ; textContent partout.
+  - Verify : test navigateur (liste, pastille, état vide, aucun titre/contenu dans le DOM de la liste) ; build.
+  - Files : `index.html`, `src/review-ui.js`, `src/main.js`, `src/style.css`, `tests/e2e/run.mjs`.
+  - Dépend de : R3.
+- [ ] **R6 — Révéler les pages et se noter (1 à 5), correction du jour** (M)
+  - Acceptance : « Révéler les pages » affiche les pages dues du chapitre (rendu de la vue chapitre, lecture seule) ; boutons 1 à 5 avec libellés sous chaque page ; la prochaine date s'affiche ; corriger la note du jour ; page non notée reste due ; chapitre terminé -> retour à la liste et pastille mise à jour.
+  - Verify : test navigateur (parcours complet, horloge simulée sur plusieurs jours) ; build ; `check:task`.
+  - Files : `src/review-ui.js`, `src/page-view.js` (lecture seule si nécessaire), `src/main.js`, `src/style.css`, `tests/e2e/run.mjs`.
+  - Dépend de : R5.
+- [ ] **R7 — Clôture** (S)
+  - Acceptance : e2e hors ligne de l'onglet ; `SPEC-revision.md` -> `Status: implemented` et fonction repliée dans `SPEC.md` ; `CONSTRAINTS.md` : références (couverture, nombre de tests) mises à jour sans les abaisser ; `tasks/*` à jour ; revue de sécurité rapide (textContent, import hostile) ; `npm run check:full` vert.
+  - Dépend de : R4, R6.
+
+### Checkpoint D2 (fonction complète)
+- [ ] Parcours réel : photo -> page enregistrée -> due le lendemain -> révision -> note -> prochaine date ; sauvegarde/import avec planning ; à valider par l'utilisateur sur iPhone.
