@@ -83,3 +83,10 @@ textarea.md { width:100%; min-height:60vh; font:13px/1.45 ui-monospace, Menlo, m
 /* glisser-déposer des pages */
 .lib-note { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; border-radius:8px; }
 .lib-note.dragging { position:relative; z-index:30; background:var(--card); box-shadow:0 6px 18px rgba(0,0,0,.28); outline:2px solid var(--accent); opacity:.97; touch-action:none; }
+
+/* recherche */
+#search { width:100%; box-sizing:border-box; padding:10px 12px; margin:6px 0 10px; font-size:16px; border:1px solid var(--line, #ccd); border-radius:10px; }
+#search-results { list-style:none; margin:0; padding:0; }
+#search-results button { width:100%; text-align:left; display:flex; flex-direction:column; gap:2px; padding:10px 12px; margin-bottom:6px; border:1px solid var(--line, #ccd); border-radius:10px; background:var(--card, #fff); color:inherit; font:inherit; }
+#search-results small { opacity:.65; } #search-results span { opacity:.85; font-size:.9em; }
+#search-results .none { opacity:.65; padding:8px 2px; }

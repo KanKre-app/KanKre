@@ -160,6 +160,26 @@ describe("réordonner un chapitre d'un coup (glisser-déposer)", () => {
   });
 });
 
+describe("recherche plein texte", () => {
+  const add = (c, title, markdown) => lib.addNote({ chapterId: c, title, type: "course", markdown, original: blob("o"), cropped: blob("c") });
+  it("trouve sans tenir compte des accents ni de la casse, tous les mots exigés", async () => {
+    const m = await lib.addSubject("Combustion"), c = await lib.addChapter(m, "Chapitre 8");
+    const a = await add(c, "Flammes", "La flamme laminaire de prémélange est stable."), b = await add(c, "Autre", "Diffusion thermique");
+    expect((await lib.search("PREMELANGE flamme")).map(r => r.noteId)).toEqual([a]);
+    expect((await lib.search("diffusion")).map(r => r.noteId)).toEqual([b]);
+    expect(await lib.search("inexistant")).toEqual([]);
+  });
+  it("cherche aussi dans le titre, le chapitre et la matière, et donne chemin et extrait", async () => {
+    const m = await lib.addSubject("Propulsion"), c = await lib.addChapter(m, "Tuyères");
+    await add(c, "Page 1", "Texte sans rapport avec la requête, assez long pour tronquer un extrait autour du mot cible rarissime ici et là.");
+    const r = await lib.search("propulsion tuyeres");
+    expect(r).toHaveLength(1); expect(r[0].path).toBe("Propulsion › Tuyères");
+    const r2 = await lib.search("rarissime");
+    expect(r2[0].snippet).toContain("rarissime");
+  });
+  it("requête vide : aucun résultat", async () => { expect(await lib.search("   ")).toEqual([]); });
+});
+
 describe("suggestTitle", () => {
   it("prend le premier titre Markdown, sans la mise en forme", () => {
     expect(suggestTitle("intro\n\n## Chapter 8: *Premixed* Flames\ntexte")).toBe("Chapter 8: Premixed Flames");

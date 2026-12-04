@@ -330,7 +330,21 @@ try {
   const left = await page.evaluate(() => ({ id: document.querySelector(".page").dataset.noteId, num: document.querySelector(".pnum").textContent }));
   check(left.id === idsBefore[1] && left.num === "", "T9 : suppression d'une page depuis le chapitre : la bonne page reste, numérotation mise à jour");
   const inDb = await page.evaluate(() => new Promise(res => { const r = indexedDB.open("kankre"); r.onsuccess = () => { const tx = r.result.transaction(["notes", "photos"]); const a = tx.objectStore("notes").count(), b = tx.objectStore("photos").count(); tx.oncomplete = () => { r.result.close(); res([a.result, b.result]); }; }; }));
-  check(inDb[0] === 1 && inDb[1] === 1, `T9 : la page supprimée l'est aussi de la base, photos comprises (${inDb})`);  await page.evaluate(() => document.querySelector(".page-bar button[aria-label=Accueil]").click());
+  check(inDb[0] === 1 && inDb[1] === 1, `T9 : la page supprimée l'est aussi de la base, photos comprises (${inDb})`);
+  await page.evaluate(() => document.querySelector(".page-bar button[aria-label=Accueil]").click());
+  // recherche plein texte depuis l'accueil
+  const word = await page.evaluate(() => new Promise(res => { const r = indexedDB.open("kankre"); r.onsuccess = () => { const q = r.result.transaction("notes").objectStore("notes").getAll(); q.onsuccess = () => { r.result.close(); const n = q.result[0]; res((n.title + " " + n.markdown).match(/[A-Za-zÀ-ÿ]{5,}/)?.[0] ?? n.title); }; }; }));
+  await page.waitForSelector("#search");
+  await page.type("#search", word.toUpperCase());
+  await page.waitForFunction(() => !document.getElementById("search-results").hidden && document.querySelector("#search-results button"), { timeout: 8000 });
+  check(await page.$eval("#library", e => e.hidden), "T10 : pendant la recherche, l'arborescence est masquée");
+  await page.evaluate(() => document.querySelector("#search-results button").click());
+  await page.waitForFunction(() => document.querySelectorAll(".page[data-note-id]").length === 1, { timeout: 20000 });
+  check(true, `T10 : un résultat de recherche (« ${word} ») ouvre la page correspondante`);
+  await page.evaluate(() => document.querySelector(".page-bar button[aria-label=Accueil]").click());
+  await page.evaluate(() => { const s = document.getElementById("search"); s.value = ""; s.dispatchEvent(new Event("input")); });
+  await page.waitForFunction(() => document.getElementById("search-results").hidden && !document.getElementById("library").hidden, { timeout: 8000 });
+  check(true, "T10 : effacer la recherche ré-affiche la bibliothèque");
   await page.waitForSelector('button[aria-label^="Supprimer la matière"]');
   await page.evaluate(() => document.querySelector('button[aria-label^="Supprimer la matière"]').click());
   await page.waitForFunction(() => !document.querySelector(".lib-subject"));
@@ -346,6 +360,18 @@ try {
   check(savedKey === "AIza-persist-test", "T1 : la clé est retrouvée après rechargement");
   await page.click("#btn-settings");
   check(await page.$eval("#set-key", el => el.value) === "AIza-persist-test", "T1 : le champ est pré-rempli à la réouverture des réglages");
+
+  // T10 : hors ligne — le service worker sert l'application sans réseau
+  await page.waitForFunction(() => navigator.serviceWorker.controller, { timeout: 20000 }).catch(() => {});
+  if (!(await page.evaluate(() => !!navigator.serviceWorker.controller))) { await page.reload({ waitUntil: "networkidle0" }); await page.waitForFunction(() => navigator.serviceWorker.controller, { timeout: 20000 }).catch(() => {}); }
+  check(await page.evaluate(() => !!navigator.serviceWorker.controller), "T10 : le service worker contrôle la page");
+  await page.setOfflineMode(true);
+  try {
+    await page.reload({ waitUntil: "load" });
+    await page.waitForSelector("#btn-settings", { timeout: 10000 });
+    check(await page.evaluate(() => !!document.getElementById("screen-home") && document.querySelector("h1").textContent === "KanKre"), "T10 : l'application se recharge sans réseau");
+    check(await page.evaluate(() => JSON.parse(localStorage.getItem("kankre.settings")).apiKey === "AIza-persist-test"), "T10 : les données locales sont intactes hors ligne");
+  } finally { await page.setOfflineMode(false); }
 
   const handlers = await page.evaluate(() => window.__inlineHandlers);
   check(handlers.length === 0, "aucun gestionnaire d'événement en ligne inséré dans la page" + (handlers.length ? " : " + handlers.join(" | ") : ""));

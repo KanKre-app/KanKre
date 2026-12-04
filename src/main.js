@@ -303,5 +303,23 @@ window.addEventListener("scroll", () => {
       onError: m => { $("home-msg").className = "msg err"; $("home-msg").textContent = m; },
     });
     await libUI.refresh();
+    let searchTimer = 0, searchSeq = 0;
+    $("search").addEventListener("input", () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(async () => {
+        const q = $("search").value, seq = ++searchSeq, box = $("search-results");
+        const res = q.trim() ? await lib.search(q) : null;
+        if (seq !== searchSeq) return; // une frappe plus récente a pris le relais
+        box.hidden = !res; $("library").hidden = !!res;
+        if (!res) return;
+        box.replaceChildren(...(res.length ? res.map(r => {
+          const li = document.createElement("li"), b = document.createElement("button"), t = document.createElement("strong"), p = document.createElement("small"), s = document.createElement("span");
+          b.type = "button"; t.textContent = r.title; p.textContent = r.path; s.textContent = r.snippet;
+          b.append(t, p, s); b.onclick = () => openChapter(r.chapterId, r.noteId); li.append(b); return li;
+        }) : [Object.assign(document.createElement("li"), { textContent: "Aucun résultat.", className: "none" })]));
+      }, 150);
+    });
   } catch (e) { $("library").textContent = `Bibliothèque indisponible : ${e.message}`; }
 })();
+// ---------- hors ligne : service worker (généré au build ; absent en développement) ----------
+if (import.meta.env.PROD && "serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => { /* l'app fonctionne quand même, simplement sans cache hors ligne */ });

@@ -142,7 +142,33 @@ export async function openLibrary(factory = globalThis.indexedDB, name = "kankre
       }));
     });
   }
-  return { addSubject, addChapter, addNote, getNote, updateNote, rename, remove, moveNote, reorderNotes, tree, close: () => db.close() };
+  /** Recherche plein texte (titre, texte, chapitre, matière), sans accents ni casse ; tous les mots doivent apparaître. */
+  async function search(query) {
+    const words = fold(query).split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
+    return run(["subjects", "chapters", "notes"], "readonly", async tx => {
+      const [subjects, chapters, notes] = await Promise.all(["subjects", "chapters", "notes"].map(s => wrap(tx.objectStore(s).getAll())));
+      const sub = new Map(subjects.map(s => [s.id, s])), chap = new Map(chapters.map(c => [c.id, c]));
+      const out = [];
+      for (const n of notes) {
+        const c = chap.get(n.chapterId), s = c && sub.get(c.subjectId);
+        if (!c || !s) continue;
+        const body = fold(n.markdown || ""), hay = `${fold(s.name)} ${fold(c.name)} ${fold(n.title)} ${body}`;
+        if (!words.every(w => hay.includes(w))) continue;
+        out.push({ noteId: n.id, chapterId: c.id, title: n.title, path: `${s.name} › ${c.name}`, snippet: snippet(n.markdown || "", body, words), order: s.name + c.name });
+      }
+      return out.sort((a, b) => a.order.localeCompare(b.order, "fr") || 0).map(({ order, ...r }) => r);
+    });
+  }
+  return { addSubject, addChapter, addNote, getNote, updateNote, rename, remove, moveNote, reorderNotes, search, tree, close: () => db.close() };
+}
+// minuscules sans accents ; la longueur ne change pas (NFD puis suppression des diacritiques sur chaque caractère)
+const fold = s => [...String(s)].map(ch => ch.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()).join("");
+function snippet(text, folded, words) {
+  const hit = words.map(w => folded.indexOf(w)).filter(i => i >= 0).sort((a, b) => a - b)[0];
+  if (hit === undefined) return text.replace(/\s+/g, " ").trim().slice(0, 100);
+  const a = Math.max(0, hit - 40), flat = s => s.replace(/\s+/g, " ");
+  return (a ? "…" : "") + flat(text.slice(a, hit + 80)).trim() + (hit + 80 < text.length ? "…" : "");
 }
 /** Titre proposé pour une note : premier titre Markdown du texte, sinon « Page du jj/mm/aaaa ». */
 export function suggestTitle(markdown, now = new Date()) {
