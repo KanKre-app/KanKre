@@ -459,6 +459,10 @@ try {
     await page.waitForSelector("#btn-settings", { timeout: 10000 });
     check(await page.evaluate(() => !!document.getElementById("screen-home") && document.querySelector("h1").textContent === "KanKre"), "T10 : l'application se recharge sans réseau");
     check(await page.evaluate(() => JSON.parse(localStorage.getItem("kankre.settings")).apiKey === "AIza-persist-test"), "T10 : les données locales sont intactes hors ligne");
+    await page.evaluate(() => document.getElementById("tab-review").click());
+    await page.waitForFunction(() => document.querySelector("#review-list .review-card, #review-list .review-empty"), { timeout: 10000 });
+    check(await page.evaluate(() => !document.getElementById("screen-review").hidden && document.getElementById("review-list").textContent.trim().length > 0), "R7 : l'onglet Réviser fonctionne hors ligne");
+    await page.evaluate(() => document.getElementById("tab-courses").click());
   } finally { await page.setOfflineMode(false); }
 
   const handlers = await page.evaluate(() => window.__inlineHandlers);

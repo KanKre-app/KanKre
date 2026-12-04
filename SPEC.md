@@ -66,6 +66,14 @@ rangée par matière / chapitre / exercice, consultable à tout moment sur iPhon
 - Une lettre ambiguë (Π lu comme M) vient de l'écriture : prévoir la correction manuelle (onglet Markdown).
 - Schémas : non évalués (pas de rendu dans un aperçu Markdown standard) -> rendu Mermaid/SVG intégré à KanKre.
 
+## Révision espacée (onglet « Réviser »)
+
+Livrée après la v1 (détail et décisions : `SPEC-revision.md`). Chaque page est planifiée dès son enregistrement, première révision le lendemain.
+Le jour J, l'onglet « Réviser » liste par matière › chapitre les **numéros** des pages dues (jamais leur contenu) ; « Réviser » ouvre une séance :
+l'utilisateur restitue de tête, « Révéler les pages » affiche les pages, puis il se note de 1 à 5 (corrigeable le jour même). Algorithme : SM-2 simplifié
+en jours entiers, intervalle plafonné à 365 jours, calcul pur dans `src/srs.js`. Données : table IndexedDB `schedule` (base v2, migration sans toucher aux
+autres tables), incluse dans la sauvegarde ZIP (champ facultatif `schedule`). Écart avec la spec delta : à la dernière note, la séance affiche « Chapitre terminé »
+avec un bouton « Retour à la liste » au lieu de revenir seule (pour pouvoir corriger la dernière note).
 ## Avancement
 - [x] Tranche 1 : photo -> recadrage 4 coins + perspective -> transcription Cloud -> rendu (Markdown, KaTeX, Mermaid, SVG assaini).
       Testée en navigateur (Chrome, vraie photo 7314x10082) avec API simulée ; PAS encore testée avec la vraie API depuis

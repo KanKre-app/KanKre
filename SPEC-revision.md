@@ -1,6 +1,6 @@
 # Spec Delta: Révision espacée (onglet « Réviser »)
 
-Status: approved (plan : tasks/plan.md, section « Révision espacée »)
+Status: implemented (replié dans SPEC.md, section « Révision espacée »)
 
 Spec d'origine : `SPEC.md` (la fonction « Révision espacée » n'y figure pas ; ce delta l'ajoute). Une seule modification, un seul cycle plan → tâches → code.
 
@@ -37,7 +37,7 @@ Une barre à deux onglets sous l'en-tête de l'accueil : **« Mes cours »** (la
 - Dans un chapitre : bouton **« Révéler les pages »** → les pages dues s'affichent (même rendu que la vue chapitre, en lecture seule, photo accessible).
 - Sous **chaque** page révélée : cinq boutons **1 à 5** avec libellés (1 « Oublié », 2 « Très difficile », 3 « Difficile », 4 « Bien », 5 « Facile »). La note s'applique à la page ; une page non notée reste due.
 - Une page notée affiche sa **prochaine date** (« Prochaine révision : dans 3 jours, le 07/12 »). **La note du jour peut être corrigée** : la changer recalcule à partir de l'état d'avant la révision, sans compter deux révisions.
-- Quand toutes les pages du chapitre sont notées, retour à la liste (le chapitre en disparaît) ; la pastille se met à jour.
+- Quand toutes les pages du chapitre sont notées, la séance affiche « Chapitre terminé » et un bouton « Retour à la liste » (la dernière note reste corrigeable) ; le chapitre disparaît alors de la liste et la pastille se met à jour au fil des notes.
 
 ### Algorithme (dérivé de SM-2, jours entiers)
 État par page : `due` (jour, `AAAA-MM-JJ`), `interval` (jours), `ease` (facilité, départ 2,5, min 1,3), `reps`, `lapses`, `last` (dernier jour de révision).
@@ -79,7 +79,8 @@ Tout vérifier avant de pousser : npm run check:full
 ```
 src/srs.js            → algorithme pur (état initial, note, jour → nouvel état ; regroupement des pages dues)
 src/library.js        → table schedule, migration v2, getDue / rate / dump-restore du planning
-src/review-ui.js      → onglet Réviser (liste du jour, révélation, notes 1–5)
+src/review-ui.js      → onglet Réviser (liste du jour)
+src/review-session.js → séance d'un chapitre (révélation, notes 1–5)
 src/backup.js         → champ `schedule` facultatif
 tests/srs.test.js, tests/library.test.js, tests/backup.test.js, tests/e2e/run.mjs
 ```
