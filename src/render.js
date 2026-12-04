@@ -29,7 +29,7 @@ const SANITIZE_MERMAID = {
 };
 const sanitizeMermaid = svg => DOMPurify.sanitize(svg, SANITIZE_MERMAID);
 
-const marked = new Marked({ gfm: true, breaks: false });
+const marked = new Marked({ gfm: true, breaks: true }) // breaks : une ligne écrite sous une autre reste sur sa ligne (comme sur la page);
 marked.use(markedKatex({ throwOnError: false, nonStandard: true, output: "htmlAndMathml" }));
 // Mise en forme du manuscrit que Markdown n'a pas : ==surligné== et ++souligné++ (le texte peut contenir gras, italique, formules).
 const inlineMark = (name, mark, tag) => ({

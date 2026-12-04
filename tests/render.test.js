@@ -91,3 +91,18 @@ describe("mise en forme du manuscrit : ==surligné== et ++souligné++", () => {
     expect(h).not.toMatch(/onerror|<script/i);
   });
 });
+
+describe("retours à la ligne de l'écriture manuscrite", () => {
+  it("des lignes écrites les unes sous les autres restent sur des lignes séparées", () => {
+    const h = renderMarkdown("Step 1: Pressure increases\nStep 2: Temperature increases\nStep 3: Expansion");
+    expect((h.match(/<br/g) || []).length).toBe(2);
+    expect(h).toMatch(/Step 1: Pressure increases<br>\s*Step 2/);
+  });
+  it("une ligne vide sépare toujours deux paragraphes", () => {
+    expect((renderMarkdown("a\n\nb").match(/<p>/g) || []).length).toBe(2);
+  });
+  it("les listes ne sont pas affectées", () => {
+    const h = renderMarkdown("- a\n- b");
+    expect(h).not.toContain("<br"); expect((h.match(/<li>/g) || []).length).toBe(2);
+  });
+});
