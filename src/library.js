@@ -1,0 +1,115 @@
+// Bibliothèque locale : matières > chapitres > notes (IndexedDB). Source de vérité des cours, sur l'appareil uniquement.
+// Une note garde sa photo d'origine ET la page recadrée envoyée à la transcription (les schémas sont redécoupés dedans).
+// `factory` : un IDBFactory (indexedDB dans le navigateur, un faux dans les tests).
+export const NOTE_TYPES = ["course", "exercise"];
+const MAX_NAME = 120;
+
+const wrap = req => new Promise((resolve, reject) => { req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
+const done = tx => new Promise((resolve, reject) => { tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error || new Error("Transaction annulée")); });
+const newId = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
+
+function cleanName(s) {
+  const v = String(s ?? "").trim();
+  if (!v || v.length > MAX_NAME) throw new Error(`Le nom doit faire entre 1 et ${MAX_NAME} caractères.`);
+  return v;
+}
+const byName = (a, b) => a.name.localeCompare(b.name, "fr", { sensitivity: "base", numeric: true });
+
+export async function openLibrary(factory = globalThis.indexedDB, name = "kankre") {
+  const db = await new Promise((resolve, reject) => {
+    const req = factory.open(name, 1);
+    req.onupgradeneeded = () => {
+      const d = req.result;
+      d.createObjectStore("subjects", { keyPath: "id" });
+      d.createObjectStore("chapters", { keyPath: "id" }).createIndex("subjectId", "subjectId");
+      d.createObjectStore("notes", { keyPath: "id" }).createIndex("chapterId", "chapterId");
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  const STORE = { subject: "subjects", chapter: "chapters", note: "notes" };
+  const run = async (stores, mode, fn) => { const tx = db.transaction(stores, mode); const out = await fn(tx); await done(tx); return out; };
+
+  async function addSubject(name) {
+    const rec = { id: newId(), name: cleanName(name), created: Date.now() };
+    await run(["subjects"], "readwrite", tx => wrap(tx.objectStore("subjects").add(rec)));
+    return rec.id;
+  }
+  async function addChapter(subjectId, name) {
+    const nm = cleanName(name);
+    return run(["subjects", "chapters"], "readwrite", async tx => {
+      if (!(await wrap(tx.objectStore("subjects").get(subjectId)))) throw new Error("Matière introuvable.");
+      const rec = { id: newId(), subjectId, name: nm, created: Date.now() };
+      await wrap(tx.objectStore("chapters").add(rec));
+      return rec.id;
+    });
+  }
+  async function addNote({ chapterId, title, type, markdown, original, cropped }) {
+    const t = cleanName(title);
+    if (!NOTE_TYPES.includes(type)) throw new Error("Type de note inconnu.");
+    return run(["chapters", "notes"], "readwrite", async tx => {
+      if (!(await wrap(tx.objectStore("chapters").get(chapterId)))) throw new Error("Chapitre introuvable.");
+      const now = Date.now(), rec = { id: newId(), chapterId, title: t, type, markdown: String(markdown ?? ""), original, cropped, created: now, updated: now };
+      await wrap(tx.objectStore("notes").add(rec));
+      return rec.id;
+    });
+  }
+  async function getNote(id) {
+    return (await run(["notes"], "readonly", tx => wrap(tx.objectStore("notes").get(id)))) ?? null;
+  }
+  async function updateNote(id, patch) {
+    return run(["chapters", "notes"], "readwrite", async tx => {
+      const notes = tx.objectStore("notes"), rec = await wrap(notes.get(id));
+      if (!rec) throw new Error("Note introuvable.");
+      if ("title" in patch) rec.title = cleanName(patch.title);
+      if ("type" in patch) { if (!NOTE_TYPES.includes(patch.type)) throw new Error("Type de note inconnu."); rec.type = patch.type; }
+      if ("markdown" in patch) rec.markdown = String(patch.markdown ?? "");
+      if ("chapterId" in patch) {
+        if (!(await wrap(tx.objectStore("chapters").get(patch.chapterId)))) throw new Error("Chapitre introuvable.");
+        rec.chapterId = patch.chapterId;
+      }
+      rec.updated = Date.now();
+      await wrap(notes.put(rec));
+    });
+  }
+  async function rename(kind, id, name) {
+    const store = STORE[kind];
+    if (!store) throw new Error("Type d'élément inconnu.");
+    const nm = cleanName(name);
+    return run([store], "readwrite", async tx => {
+      const os = tx.objectStore(store), rec = await wrap(os.get(id));
+      if (!rec) throw new Error("Élément introuvable.");
+      if (kind === "note") { rec.title = nm; rec.updated = Date.now(); } else rec.name = nm;
+      await wrap(os.put(rec));
+    });
+  }
+  async function remove(kind, id) {
+    if (!STORE[kind]) throw new Error("Type d'élément inconnu.");
+    await run(["subjects", "chapters", "notes"], "readwrite", async tx => {
+      const delNotesOf = async chapterId => {
+        for (const key of await wrap(tx.objectStore("notes").index("chapterId").getAllKeys(chapterId))) await wrap(tx.objectStore("notes").delete(key));
+      };
+      const delChapter = async chapterId => { await delNotesOf(chapterId); await wrap(tx.objectStore("chapters").delete(chapterId)); };
+      if (kind === "note") await wrap(tx.objectStore("notes").delete(id));
+      else if (kind === "chapter") await delChapter(id);
+      else {
+        for (const key of await wrap(tx.objectStore("chapters").index("subjectId").getAllKeys(id))) await delChapter(key);
+        await wrap(tx.objectStore("subjects").delete(id));
+      }
+    });
+  }
+  /** Arborescence complète, sans le contenu des notes ni les photos : [{id,name,chapters:[{id,name,notes:[{id,title,type,updated}]}]}]. */
+  async function tree() {
+    return run(["subjects", "chapters", "notes"], "readonly", async tx => {
+      const [subjects, chapters, notes] = await Promise.all(["subjects", "chapters", "notes"].map(s => wrap(tx.objectStore(s).getAll())));
+      return subjects.sort(byName).map(s => ({
+        id: s.id, name: s.name,
+        chapters: chapters.filter(c => c.subjectId === s.id).sort(byName).map(c => ({
+          id: c.id, name: c.name,
+          notes: notes.filter(n => n.chapterId === c.id).sort((a, b) => a.created - b.created).map(n => ({ id: n.id, title: n.title, type: n.type, updated: n.updated })),
+        })),
+      }));
+    });
+  }
+  return { addSubject, addChapter, addNote, getNote, updateNote, rename, remove, tree, close: () => db.close() };
+}

@@ -1,0 +1,100 @@
+import "fake-indexeddb/auto";
+import { describe, it, expect, beforeEach } from "vitest";
+import { IDBFactory } from "fake-indexeddb";
+import { openLibrary, NOTE_TYPES } from "../src/library.js";
+
+let lib;
+beforeEach(async () => { lib = await openLibrary(new IDBFactory()); });
+const blob = (s, type = "image/jpeg") => new Blob([s], { type });
+
+describe("bibliothèque : matières > chapitres > notes", () => {
+  it("crée une arborescence et la relit triée, sans les photos", async () => {
+    const m2 = await lib.addSubject("Propulsion");
+    const m1 = await lib.addSubject("Aérodynamique");
+    const c = await lib.addChapter(m1, "Chapitre 8 : flammes prémélangées");
+    await lib.addNote({ chapterId: c, title: "Cours", type: "course", markdown: "# A", original: blob("o"), cropped: blob("c") });
+    await lib.addNote({ chapterId: c, title: "Exercice 1", type: "exercise", markdown: "# B", original: blob("o2"), cropped: blob("c2") });
+    const tree = await lib.tree();
+    expect(tree.map(s => s.name)).toEqual(["Aérodynamique", "Propulsion"]);
+    expect(tree[1].id).toBe(m2);
+    expect(tree[0].chapters).toHaveLength(1);
+    const notes = tree[0].chapters[0].notes;
+    expect(notes.map(n => [n.title, n.type])).toEqual([["Cours", "course"], ["Exercice 1", "exercise"]]);
+    expect(notes[0]).not.toHaveProperty("original");
+    expect(notes[0]).not.toHaveProperty("markdown");
+  });
+
+  it("conserve la photo d'origine et la page recadrée telles quelles", async () => {
+    const m = await lib.addSubject("M"), c = await lib.addChapter(m, "C");
+    const id = await lib.addNote({ chapterId: c, title: "T", type: "course", markdown: "texte $x$", original: blob("ORIGINAL-BYTES"), cropped: blob("CROPPED-BYTES") });
+    const n = await lib.getNote(id);
+    expect(n.markdown).toBe("texte $x$");
+    expect(await n.original.text()).toBe("ORIGINAL-BYTES");
+    expect(await n.cropped.text()).toBe("CROPPED-BYTES");
+    expect(n.original.type).toBe("image/jpeg");
+  });
+
+  it("met à jour une note (texte, titre, type, chapitre) et date la modification", async () => {
+    const m = await lib.addSubject("M"), c1 = await lib.addChapter(m, "C1"), c2 = await lib.addChapter(m, "C2");
+    const id = await lib.addNote({ chapterId: c1, title: "T", type: "course", markdown: "a", original: blob("o"), cropped: blob("c") });
+    const before = (await lib.getNote(id)).updated;
+    await new Promise(r => setTimeout(r, 5));
+    await lib.updateNote(id, { markdown: "b", title: "T2", type: "exercise", chapterId: c2 });
+    const n = await lib.getNote(id);
+    expect([n.markdown, n.title, n.type, n.chapterId]).toEqual(["b", "T2", "exercise", c2]);
+    expect(n.updated).toBeGreaterThan(before);
+    expect(await n.original.text()).toBe("o"); // la photo n'est pas touchée
+  });
+
+  it("renomme matières, chapitres et notes", async () => {
+    const m = await lib.addSubject("M"), c = await lib.addChapter(m, "C");
+    const id = await lib.addNote({ chapterId: c, title: "T", type: "course", markdown: "", original: blob("o"), cropped: blob("c") });
+    await lib.rename("subject", m, "Maths"); await lib.rename("chapter", c, "Chap 1"); await lib.rename("note", id, "Cours 1");
+    const t = await lib.tree();
+    expect([t[0].name, t[0].chapters[0].name, t[0].chapters[0].notes[0].title]).toEqual(["Maths", "Chap 1", "Cours 1"]);
+  });
+
+  it("supprimer une matière supprime ses chapitres et ses notes, pas les autres", async () => {
+    const a = await lib.addSubject("A"), b = await lib.addSubject("B");
+    const ca = await lib.addChapter(a, "CA"), cb = await lib.addChapter(b, "CB");
+    const na = await lib.addNote({ chapterId: ca, title: "na", type: "course", markdown: "", original: blob("o"), cropped: blob("c") });
+    const nb = await lib.addNote({ chapterId: cb, title: "nb", type: "course", markdown: "", original: blob("o"), cropped: blob("c") });
+    await lib.remove("subject", a);
+    const t = await lib.tree();
+    expect(t.map(s => s.name)).toEqual(["B"]);
+    expect(await lib.getNote(na)).toBeNull();
+    expect(await lib.getNote(nb)).not.toBeNull();
+  });
+
+  it("supprimer un chapitre supprime ses notes ; supprimer une note ne touche rien d'autre", async () => {
+    const m = await lib.addSubject("M"), c1 = await lib.addChapter(m, "C1"), c2 = await lib.addChapter(m, "C2");
+    const n1 = await lib.addNote({ chapterId: c1, title: "n1", type: "course", markdown: "", original: blob("o"), cropped: blob("c") });
+    const n2 = await lib.addNote({ chapterId: c2, title: "n2", type: "course", markdown: "", original: blob("o"), cropped: blob("c") });
+    const n3 = await lib.addNote({ chapterId: c2, title: "n3", type: "exercise", markdown: "", original: blob("o"), cropped: blob("c") });
+    await lib.remove("chapter", c1);
+    expect(await lib.getNote(n1)).toBeNull();
+    await lib.remove("note", n2);
+    const t = await lib.tree();
+    expect(t[0].chapters.map(c => c.name)).toEqual(["C2"]);
+    expect(t[0].chapters[0].notes.map(n => n.id)).toEqual([n3]);
+  });
+
+  it("refuse les données invalides", async () => {
+    await expect(lib.addSubject("   ")).rejects.toThrow(/nom/i);
+    await expect(lib.addSubject("x".repeat(200))).rejects.toThrow(/nom/i);
+    const m = await lib.addSubject("M");
+    await expect(lib.addChapter("inconnu", "C")).rejects.toThrow(/matière/i);
+    const c = await lib.addChapter(m, "C");
+    await expect(lib.addNote({ chapterId: "inconnu", title: "T", type: "course", markdown: "", original: blob("o"), cropped: blob("c") })).rejects.toThrow(/chapitre/i);
+    await expect(lib.addNote({ chapterId: c, title: "T", type: "bizarre", markdown: "", original: blob("o"), cropped: blob("c") })).rejects.toThrow(/type/i);
+    expect(NOTE_TYPES).toEqual(["course", "exercise"]);
+  });
+
+  it("les données survivent à la fermeture et à la réouverture de la base", async () => {
+    const f = new IDBFactory();
+    const l1 = await openLibrary(f);
+    const m = await l1.addSubject("M"); await l1.addChapter(m, "C"); l1.close();
+    const l2 = await openLibrary(f);
+    expect((await l2.tree())[0].chapters[0].name).toBe("C");
+  });
+});
