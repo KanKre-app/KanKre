@@ -48,9 +48,9 @@
     <p class="hint">Déplace les 4 coins pour entourer exactement la page.</p>
     <div class="stage"><canvas id="crop-canvas"></canvas></div>
     <div class="bar">
-      <button id="crop-cancel">Annuler</button>
+      <button id="crop-cancel" class="ghost">Annuler</button>
       <button id="crop-auto">Détecter la page</button>
-    <button id="crop-reset">Page entière</button>
+      <button id="crop-reset">Page entière</button>
       <button id="crop-ok" class="primary">Valider</button>
     </div>
     <p id="crop-msg" class="msg err"></p>
@@ -88,7 +88,7 @@
       <input id="sv-title" type="text" maxlength="120">
     </label>
     <p id="sv-msg" class="msg"></p>
-    <div class="bar"><button id="sv-cancel" value="cancel">Annuler</button><button id="sv-ok" class="primary" value="ok">Enregistrer</button></div>
+    <div class="bar"><button id="sv-cancel" class="ghost" value="cancel">Annuler</button><button id="sv-ok" class="primary" value="ok">Enregistrer</button></div>
   </form>
 </dialog>
 

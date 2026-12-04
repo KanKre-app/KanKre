@@ -482,7 +482,13 @@ try {
     check(small.length === 0, `U3 : zones tactiles ≥ 44 px (${screen})` + (small.length ? " : " + JSON.stringify(small.slice(0, 5)) : ""));
   }
   await page.evaluate(() => { document.getElementById("tab-courses").click(); document.querySelectorAll("#library details").forEach(d => { d.open = true; }); });
-  check(await page.evaluate(() => !/[▲▼✎🗑＋📷⚙←✓]/u.test(document.getElementById("screen-home").innerText) && document.querySelectorAll("#screen-home svg[aria-hidden=true]").length >= 5), "U4 : l'accueil et la bibliothèque n'utilisent plus d'emoji, seulement des icônes SVG");
+  for (const id of ["settings", "save-dlg"]) {
+    await page.evaluate(i => { const d = document.getElementById(i); if (i === "save-dlg") { d.querySelectorAll("input[type=text]").forEach(x => { x.hidden = false; }); } d.showModal(); }, id);
+    const smallDlg = await tapAudit(), inline = await page.evaluate(i => [...document.querySelectorAll(`#${i} label.inline`)].filter(l => l.getBoundingClientRect().height < 44).length, id);
+    const fits = await page.evaluate(i => { const r = document.getElementById(i).getBoundingClientRect(); return r.width <= innerWidth && r.height <= innerHeight; }, id);
+    check(smallDlg.length === 0 && inline === 0 && fits, `U7 : boîte « ${id} » à 375 px : zones ≥ 44 px, tient à l'écran` + (smallDlg.length ? " : " + JSON.stringify(smallDlg.slice(0, 4)) : ""));
+    await page.evaluate(i => document.getElementById(i).close(), id);
+  }  check(await page.evaluate(() => !/[▲▼✎🗑＋📷⚙←✓]/u.test(document.getElementById("screen-home").innerText) && document.querySelectorAll("#screen-home svg[aria-hidden=true]").length >= 5), "U4 : l'accueil et la bibliothèque n'utilisent plus d'emoji, seulement des icônes SVG");
   check(await page.evaluate(() => document.getElementById("btn-settings").querySelector("svg") && !/[⚙︎]/.test(document.getElementById("btn-settings").textContent)), "U3 : le bouton Réglages est une icône SVG");
   await page.evaluate(() => document.getElementById("tab-courses").click());
   await page.setViewport({ width: 800, height: 600 });  // U5 : lecture d'un chapitre en thème sombre : le texte des notes reste lisible (≥ 4,5:1)

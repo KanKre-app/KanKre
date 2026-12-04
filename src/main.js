@@ -73,7 +73,7 @@ let drag = -1;        // coin en cours de déplacement (-1 = aucun)
 let selected = 0;     // dernier coin sélectionné (mis en évidence)
 let dragStart = null; // point de départ du doigt, en pixels de travail
 let startCorners = null;
-const HANDLE_R = 16;
+const HANDLE_R = 22; // rayon des poignées (px CSS) : cible tactile de 44 px
 const PAD = 22; // marge autour de l'image (px écran) : garde les poignées entièrement visibles et saisissables au bord
 
 function defaultCorners(w, h) {

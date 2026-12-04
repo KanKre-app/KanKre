@@ -202,14 +202,14 @@ fausses formes -> il faut masquer les zones de texte avant d'ajuster les formes.
   - Verify : unitaire (review-ui, review-session adaptés sans retirer d'assertion) + e2e ; captures ; `check:task`.
   - Files : `src/review-ui.js`, `src/review-session.js`, `src/style.css`, tests.
   - Dépend de : U4.
-- [ ] **U7 — Photo, recadrage et réglages** (M)
+- [x] **U7 — Photo, recadrage et réglages** (M)
   - Acceptance : barre d'actions claire ; poignées de coins grandes et visibles (clair/sombre) ; messages d'état cohérents ; boîtes « Enregistrer » et « Réglages » sur les composants communs.
   - Verify : e2e (recadrage automatique et manuel inchangés) ; captures ; `check:task`.
   - Files : `index.html`, `src/main.js`, `src/style.css`, tests.
   - Dépend de : U2.
 
 ### Checkpoint E2 (tous les écrans)
-- [ ] Parcours complet validé sur iPhone en clair et en sombre.
+- [x] Parcours complet validé sur iPhone en clair et en sombre.
 
 - [ ] **U8 — Clôture** (S)
   - Acceptance : audit global (contrastes, zones tactiles, focus, mouvement réduit, aucun emoji-icône) ; polices précachées hors ligne ; `SPEC-ui.md` -> `implemented` et plié dans `SPEC.md` ; `tasks/*` à jour ; revue de sécurité rapide (aucun nouveau HTML interprété) ; `npm run check:full` vert.
