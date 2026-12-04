@@ -1,4 +1,6 @@
 import "katex/dist/katex.min.css";
+import "./tokens.css";
+import "./fonts.css";
 import "./style.css";
 import { outputSize, isConvexQuad, warpPerspective } from "./warp.js";
 import { cloudEngine, listModels, pickDefaultModel } from "./gemini.js";

@@ -169,7 +169,7 @@ fausses formes -> il faut masquer les zones de texte avant d'ajuster les formes.
 
 ## Phase E — Refonte UI/UX (spec : `SPEC-ui.md`, plan : `tasks/plan.md`)
 
-- [ ] **U1 — Fondations : jetons clair/sombre, polices embarquées, base** (M)
+- [x] **U1 — Fondations : jetons clair/sombre, polices embarquées, base** (M)
   - Acceptance : `src/tokens.css` (couleurs sémantiques, espacements 4/8, rayons, durées) ; deux thèmes via `prefers-color-scheme` ; polices Crimson Pro + Atkinson Hyperlegible embarquées (≤ 250 Ko) ; corps 17 px / interligne 1,5 ; focus visible global ; `prefers-reduced-motion` ; `DESIGN.md` ; `theme-color` par thème.
   - Verify : test unitaire de contraste des jetons (deux thèmes) ; e2e thème clair/sombre et aucune requête externe ; `npm audit` ; `check:task`.
   - Files : `package.json`, `src/tokens.css`, `src/style.css`, `index.html`, `DESIGN.md`, `tests/design.test.js`, `tests/e2e/run.mjs`.

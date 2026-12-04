@@ -1,0 +1,64 @@
+/* Jetons de design de KanKre : seule source des couleurs, espacements, rayons et durées (voir DESIGN.md).
+   Le thème sombre ne redéfinit que des couleurs ; il suit le réglage de l'iPhone. */
+:root {
+  color-scheme: light dark;
+  /* couleurs */
+  --bg: #faf9f6;
+  --surface: #ffffff;
+  --text: #1d1d22;
+  --text-muted: #5b5b66;
+  --line: #dcd9d0;
+  --control-line: #86868f;
+  --accent: #c8102e;
+  --accent-text: #c8102e;
+  --on-accent: #ffffff;
+  --danger: #b00020;
+  --ok: #1b7f3b;
+  --focus: #1d1d22;
+  --heading: #1f2a44;
+  --mark: #ffe66b;
+  --quote-bg: #f4f6fb;
+  --quote-line: #8fa0cc;
+  --table-head: #eef0f7;
+  --table-alt: #f8f8fb;
+  --code-bg: #f3f3f6;
+  --stage: #222226;
+  --overlay: rgba(29, 29, 34, 0.9);
+  --shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  /* typographie */
+  --font-ui: "Atkinson Hyperlegible", -apple-system, system-ui, sans-serif;
+  --font-title: "Crimson Pro", Georgia, "Times New Roman", serif;
+  --font-mono: ui-monospace, Menlo, monospace;
+  --text-base: 1.0625rem; /* 17 px */
+  /* espacements (échelle 4/8), rayons, durées */
+  --space-1: 0.25rem; --space-2: 0.5rem; --space-3: 0.75rem; --space-4: 1rem; --space-5: 1.5rem; --space-6: 2rem; --space-7: 3rem;
+  --radius-sm: 8px; --radius: 12px; --radius-lg: 16px;
+  --tap: 2.75rem; /* 44 px : taille tactile minimale */
+  --dur: 180ms;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121214;
+    --surface: #1c1c20;
+    --text: #ececef;
+    --text-muted: #a3a3ad;
+    --line: #33333a;
+    --control-line: #7a7a85;
+    --accent: #d81b3a;
+    --accent-text: #ff5a6e;
+    --on-accent: #ffffff;
+    --danger: #ff6b7d;
+    --ok: #5fd18a;
+    --focus: #ececef;
+    --heading: #c9d3f2;
+    --mark: #6b5d12;
+    --quote-bg: #20243a;
+    --quote-line: #5d6ea3;
+    --table-head: #26283a;
+    --table-alt: #202026;
+    --code-bg: #23232a;
+    --stage: #0b0b0d;
+    --overlay: rgba(236, 236, 239, 0.92);
+    --shadow: 0 6px 18px rgba(0, 0, 0, 0.6);
+  }
+}

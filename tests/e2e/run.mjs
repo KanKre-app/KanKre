@@ -452,7 +452,20 @@ try {
   const after = await page.evaluate(() => ({ text: document.getElementById("review-list").textContent, hidden: document.getElementById("review-badge").hidden, badge: document.getElementById("review-badge").textContent }));
   check(badgeBefore >= 1 && (after.hidden ? 0 : Number(after.badge)) < badgeBefore && (!/Pages? [\d, ]+ sur/.test(after.text) || !after.hidden), "R6 : le chapitre noté disparaît de la liste et la pastille diminue");  await page.evaluate(() => document.getElementById("tab-courses").click());
   check(await page.evaluate(() => !document.getElementById("screen-home").hidden && document.getElementById("screen-review").hidden && !document.getElementById("tabs").hidden), "R5 : retour à Mes cours");
-  await page.evaluate(() => { window.Date = window.__RealDate; });  // T10 : hors ligne — le service worker sert l'application sans réseau
+  await page.evaluate(() => { window.Date = window.__RealDate; });  // U1 : thèmes clair/sombre selon l'iPhone, polices embarquées, mouvement réduit
+  const colors = () => page.evaluate(() => { const c = s => getComputedStyle(document.body)[s]; return { bg: c("backgroundColor"), fg: c("color"), font: c("fontFamily") }; });
+  const lumOf = rgb => { const [r, g, b] = rgb.match(/\d+/g).map(Number).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const ratioOf = (a, b) => { const [x, y] = [lumOf(a), lumOf(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "dark" }]);
+  const dk = await colors();
+  check(lumOf(dk.bg) < 0.05 && lumOf(dk.fg) > 0.6 && ratioOf(dk.bg, dk.fg) >= 4.5, `U1 : thème sombre (fond ${dk.bg}, texte ${dk.fg})`);
+  await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "light" }]);
+  const lt = await colors();
+  check(lumOf(lt.bg) > 0.85 && lumOf(lt.fg) < 0.1 && ratioOf(lt.bg, lt.fg) >= 4.5, `U1 : thème clair (fond ${lt.bg}, texte ${lt.fg})`);
+  check(/Atkinson Hyperlegible/.test(lt.font) && await page.evaluate(async () => { await document.fonts.load('600 20px "Crimson Pro"'); await document.fonts.load('400 17px "Atkinson Hyperlegible"'); return document.fonts.check('400 17px "Atkinson Hyperlegible"') && document.fonts.check('600 20px "Crimson Pro"'); }), "U1 : polices Atkinson Hyperlegible et Crimson Pro chargées en local");
+  await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+  check(await page.evaluate(() => [...document.querySelectorAll("button")].every(b => parseFloat(getComputedStyle(b).transitionDuration) === 0)), "U1 : mouvement réduit : aucune transition sur les boutons");
+  await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "no-preference" }]);  // T10 : hors ligne — le service worker sert l'application sans réseau
   await page.waitForFunction(() => navigator.serviceWorker.controller, { timeout: 20000 }).catch(() => {});
   if (!(await page.evaluate(() => !!navigator.serviceWorker.controller))) { await page.reload({ waitUntil: "networkidle0" }); await page.waitForFunction(() => navigator.serviceWorker.controller, { timeout: 20000 }).catch(() => {}); }
   check(await page.evaluate(() => !!navigator.serviceWorker.controller), "T10 : le service worker contrôle la page");
