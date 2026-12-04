@@ -1,6 +1,6 @@
-// Réglages persistants (moteur, clé API, modèle). Stockés sur l'appareil uniquement (localStorage de l'origine).
+// Réglages persistants (clé API, modèle). Stockés sur l'appareil uniquement (localStorage de l'origine).
 const STORAGE_KEY = "kankre.settings";
-const DEFAULTS = { engine: "cloud", apiKey: "", model: "" };
+const DEFAULTS = { apiKey: "", model: "" };
 
 /** `storage` : tout objet compatible Storage (localStorage, ou un faux pour les tests). */
 export function createSettings(storage) {

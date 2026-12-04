@@ -19,12 +19,8 @@ const store = createSettings(localStorage);
 const settings = new Proxy({}, { get: (_, k) => store.get()[k] }); // lecture : toujours la valeur à jour
 const persistent = requestPersistentStorage(navigator); // promesse : true si le navigateur protège nos données
 
-const engines = {
-  cloud: cloudEngine,
-  local: { id: "local", label: "Local", async transcribe() { throw new Error("Le moteur local n'est pas encore disponible."); } },
-};
-const engine = () => engines[settings.engine] || cloudEngine;
-const refreshBadge = () => { $("engine-badge").textContent = engine().label + (settings.model && settings.engine === "cloud" ? ` · ${settings.model}` : ""); };
+const engine = () => cloudEngine; // un seul moteur : Gemini (Cloud)
+const refreshBadge = () => { $("engine-badge").textContent = engine().label + (settings.model ? ` · ${settings.model}` : ""); };
 
 // ---------- navigation ----------
 const fitHeader = () => document.documentElement.style.setProperty("--hdr", `${document.querySelector("header").offsetHeight}px`); // barre d'icônes des pages collée sous l'en-tête
@@ -182,7 +178,6 @@ $("crop-ok").onclick = async () => {
 // ---------- réglages : interface ----------
 const dlg = $("settings");
 $("btn-settings").onclick = () => {
-  $("set-engine").value = settings.engine;
   $("set-key").value = settings.apiKey;
   if (settings.model && ![...$("set-model").options].some(o => o.value === settings.model)) {
     $("set-model").innerHTML = `<option>${settings.model.replace(/[<>&"]/g, "")}</option>`;
@@ -198,7 +193,6 @@ const keyStatus = async () => {
     ? `✓ Clé enregistrée sur cet appareil (${(await persistent) ? "stockage protégé" : "stockage non protégé : installe KanKre sur l'écran d'accueil"}).`
     : "";
 };
-$("set-engine").onchange = e => { store.update({ engine: e.target.value }); refreshBadge(); };
 $("set-key").oninput = e => { store.update({ apiKey: e.target.value }); keyStatus(); }; // enregistré à chaque frappe / collage
 $("set-model").onchange = e => { store.update({ model: e.target.value }); refreshBadge(); };
 $("set-load").onclick = async () => {

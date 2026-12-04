@@ -37,7 +37,7 @@ rangée par matière / chapitre / exercice, consultable à tout moment sur iPhon
 4. Rendu des formules (KaTeX), schémas (Mermaid), code (coloration).
 5. Hors ligne : consultation et édition sans réseau (service worker).
 6. Recherche plein texte dans toutes les notes.
-7. Bouton de bascule Cloud / Local + moteur Local expérimental.
+7. ~~Moteur Local~~ : abandonné (mesure : lecture du manuscrit inutilisable, trop lent). Un seul moteur, Gemini.
 8. Export / import ZIP.
 
 ## Critères d'acceptation

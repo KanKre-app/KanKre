@@ -6,7 +6,7 @@ beforeEach(() => localStorage.clear());
 
 describe("createSettings", () => {
   it("renvoie les valeurs par défaut quand rien n'est enregistré", () => {
-    expect(createSettings(localStorage).get()).toEqual({ engine: "cloud", apiKey: "", model: "" });
+    expect(createSettings(localStorage).get()).toEqual({ apiKey: "", model: "" });
   });
 
   it("enregistre immédiatement chaque modification, sans attendre la sortie du champ", () => {
@@ -25,17 +25,17 @@ describe("createSettings", () => {
     const s = createSettings(localStorage);
     s.update({ apiKey: "k", model: "m1" });
     s.update({ model: "m2" });
-    expect(s.get()).toEqual({ engine: "cloud", apiKey: "k", model: "m2" });
+    expect(s.get()).toEqual({ apiKey: "k", model: "m2" });
   });
 
   it("ignore un contenu corrompu au lieu de planter au démarrage", () => {
     localStorage.setItem("kankre.settings", "{pas du json");
-    expect(createSettings(localStorage).get().engine).toBe("cloud");
+    expect(createSettings(localStorage).get().apiKey).toBe("");
   });
 
   it("ne garde que les réglages connus (pas de clés inattendues)", () => {
     localStorage.setItem("kankre.settings", JSON.stringify({ apiKey: "k", evil: "x" }));
-    expect(createSettings(localStorage).get()).toEqual({ engine: "cloud", apiKey: "k", model: "" });
+    expect(createSettings(localStorage).get()).toEqual({ apiKey: "k", model: "" });
   });
 
   it("indique si une clé est enregistrée sans exposer sa valeur", () => {

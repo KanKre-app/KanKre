@@ -102,11 +102,7 @@ fausses formes -> il faut masquer les zones de texte avant d'ajuster les formes.
   - ZIP : `kankre.json` (inventaire, seul fichier lu à l'import) + `Matière/Chapitre/01 - Titre.md` lisibles + `photos/` (original et page recadrée). Jamais de réglages ni de clé API.
   - Import : fusion par identifiants (relancer ne duplique rien), tout validé avant écriture (une erreur n'écrit rien), tailles bornées, types d'image restreints (jpeg/png/webp).
   - Limite : le ZIP se construit en mémoire (une bibliothèque de plusieurs centaines de Mo peut être lourde sur iPhone) ; une photo de téléphone pèse ~15 Mo.
-- [~] **T12 — Moteur Local : mesure de faisabilité faite sur PC, décision en attente** (le vectoriseur de T5/T6 est déjà local)
-  - Page de test jetable `lab/local.html` (`/lab/local.html` sur le site déployé) : choix du modèle, WebGPU/WASM, photo, durée et texte lu. Moteur WASM servi par nous (pas de CDN), hors pré-cache ; CSP propre à la page (téléchargement du modèle depuis Hugging Face seulement).
-  - Mesuré sur PC (CPU/WASM, page « Chapter 8 » entière) : Florence-2 base : ~95 s de chargement (téléchargement), 115 s de lecture, texte **inutilisable** sur le manuscrit (« Promised BottomiorFlames… »). Le calcul bloque aussi la page (il faudrait un Worker).
-  - SmolVLM-500M en WebGPU : non mesurable en Chrome sans écran (pas de fp16) ; à tester sur iPhone si on veut une dernière chance.
-  - Conclusion provisoire : qualité très inférieure au Cloud (déjà annoncé par la spec) ; ne pas intégrer sans mesure iPhone concluante. Si abandon : supprimer `lab/`, la 2e entrée de `vite.config.js` et la dépendance `@huggingface/transformers`.
+- [x] **T12 — Moteur Local : abandonné** (décision utilisateur). Mesure PC : Florence-2 illisible sur le manuscrit (95 s de chargement, 115 s par page). Page de test, dépendance et bouton « Local » supprimés ; un seul moteur : Gemini (Cloud).
 - [ ] T13 — Détection automatique des bords de la page (même brique d'extraction d'encre/contours)
 - [ ] T14 — Mise en forme fidèle du manuscrit (reportée par l'utilisateur)
 - [ ] T15 — Revue de sécurité (clé API, XSS, CSP) et revue de code avant publication
