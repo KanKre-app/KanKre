@@ -180,7 +180,7 @@ const dlg = $("settings");
 $("btn-settings").onclick = () => {
   $("set-key").value = settings.apiKey;
   if (settings.model && ![...$("set-model").options].some(o => o.value === settings.model)) {
-    $("set-model").innerHTML = `<option>${settings.model.replace(/[<>&"]/g, "")}</option>`;
+    $("set-model").replaceChildren(new Option(settings.model, settings.model));
   }
   $("set-model").value = settings.model;
   keyStatus();
@@ -201,7 +201,7 @@ $("set-load").onclick = async () => {
   msg.className = "msg"; msg.textContent = "Chargement…";
   try {
     const models = await listModels(settings.apiKey);
-    $("set-model").innerHTML = models.map(m => `<option>${m}</option>`).join("");
+    $("set-model").replaceChildren(...models.map(m => new Option(m, m))); // jamais interprété comme du HTML
     store.update({ model: models.includes(settings.model) ? settings.model : pickDefaultModel(models) });
     $("set-model").value = settings.model;
     refreshBadge();

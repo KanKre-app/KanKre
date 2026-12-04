@@ -105,7 +105,10 @@ fausses formes -> il faut masquer les zones de texte avant d'ajuster les formes.
 - [x] **T12 — Moteur Local : abandonné** (décision utilisateur). Mesure PC : Florence-2 illisible sur le manuscrit (95 s de chargement, 115 s par page). Page de test, dépendance et bouton « Local » supprimés ; un seul moteur : Gemini (Cloud).
 - [ ] T13 — Détection automatique des bords de la page (même brique d'extraction d'encre/contours)
 - [ ] T14 — Mise en forme fidèle du manuscrit (reportée par l'utilisateur)
-- [ ] T15 — Revue de sécurité (clé API, XSS, CSP) et revue de code avant publication
+- [x] **T15 — Revue de sécurité** (faite ; revue de code générale non faite : voir `/code-review` si souhaité)
+  - Vérifié : aucun secret ni donnée personnelle dans l'historique git (un seul auteur, adresse « noreply ») ; `npm audit` : 0 vulnérabilité ; clé API envoyée en en-tête (jamais dans l'adresse), absente des messages d'erreur et de l'export ZIP ; sortie du modèle toujours assainie (DOMPurify, KaTeX sans `trust`, Mermaid `strict`, SVG redessiné affiché via `<img>` donc sans script) ; DOM construit en `textContent` ; CSP : scripts `self` seulement, connexions limitées à Gemini, images `self/blob/data`.
+  - Corrigé : liste des modèles construite sans HTML (`new Option`) ; nom de modèle validé avant d'entrer dans l'adresse ; liens du texte transcrit en `target=_blank rel="noopener noreferrer"` ; `referrer: no-referrer`. 6 tests ajoutés.
+  - Limites acceptées : GitHub Pages ne permet pas d'en-têtes HTTP (pas de `frame-ancestors`, la CSP est en `<meta>`) ; la clé reste lisible par tout script de l'origine (d'où l'assainissement) ; consigne cachée dans une photo (injection) = au pire un texte faux, jamais du code ; les photos partent chez Google en mode Cloud (selon les conditions du palier gratuit, elles peuvent servir à l'amélioration des modèles : à garder en tête pour des documents confidentiels).
 
 ## Plus tard (retours utilisateur, ne pas faire maintenant)
 - [ ] Recherche : les matières/chapitres/pages de l'accueil ne doivent plus disparaître pendant la recherche ; les afficher en permanence **sous** le champ et les résultats (aujourd'hui `#library` est masqué tant que le champ n'est pas vide).

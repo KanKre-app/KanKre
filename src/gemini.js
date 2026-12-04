@@ -38,6 +38,8 @@ export const cloudEngine = {
   async transcribe({ image, prompt, settings }) {
     if (!settings.apiKey) throw new Error("Clé API manquante (Réglages).");
     if (!settings.model) throw new Error("Aucun modèle choisi (Réglages).");
+    // le nom du modèle entre dans l'adresse : lettres, chiffres, point, tiret, souligné uniquement (pas de /, ?, #, :, espace)
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(settings.model)) throw new Error("Nom de modèle invalide (Réglages).");
     const r = await fetch(`${API}/models/${settings.model}:generateContent`, {
       method: "POST",
       headers: { "x-goog-api-key": settings.apiKey, "Content-Type": "application/json" },

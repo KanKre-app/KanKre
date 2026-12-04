@@ -12,6 +12,11 @@ const SANITIZE = {
   FORBID_ATTR: ["srcdoc", "formaction"],
 };
 
+// Liens : nouvel onglet, sans accès à la page ni référent (la page KanKre reste ouverte, rien ne fuit vers le site visité).
+if (DOMPurify.isSupported) DOMPurify.addHook("afterSanitizeAttributes", node => { // (absent hors navigateur : tests sans DOM)
+  if (node.tagName === "A" && node.hasAttribute("href")) { node.setAttribute("target", "_blank"); node.setAttribute("rel", "noopener noreferrer"); }
+});
+
 export const sanitize = html => DOMPurify.sanitize(html, SANITIZE);
 
 // Sortie de Mermaid (générée par le moteur en securityLevel "strict", pas par le modèle) : elle a besoin de <style>

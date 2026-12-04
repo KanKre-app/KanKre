@@ -53,3 +53,15 @@ describe("renderMarkdown", () => {
     expect(box.querySelector(".diagram code").textContent).toContain('A["<b>x</b>"]-->B');
   });
 });
+
+describe("liens", () => {
+  it("un lien externe s'ouvre dans un nouvel onglet, sans accès à la page ni référent", () => {
+    const d = document.createElement("div"); d.innerHTML = renderMarkdown("[x](https://example.org/a)");
+    const a = d.querySelector("a"); expect(a.getAttribute("target")).toBe("_blank");
+    expect(a.getAttribute("rel")).toMatch(/noopener/); expect(a.getAttribute("rel")).toMatch(/noreferrer/);
+  });
+  it("un lien javascript: est supprimé", () => {
+    const d = document.createElement("div"); d.innerHTML = renderMarkdown("[x](javascript:alert(1)) <a href=\"javascript:alert(1)\">y</a>");
+    d.querySelectorAll("a").forEach(a => expect(a.getAttribute("href") || "").not.toMatch(/javascript/i));
+  });
+});
