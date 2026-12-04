@@ -22,6 +22,12 @@ function sat(mask, w, h) {
   }
   return s;
 }
+function satF(vals, w, h) {
+  const W = w + 1, s = new Float64Array(W * (h + 1));
+  for (let y = 0; y < h; y++) { let row = 0; for (let x = 0; x < w; x++) { row += vals[y * w + x]; s[(y + 1) * W + x + 1] = s[y * W + x + 1] + row; } }
+  return s;
+}
+function rectF(s, w, h, x0, y0, x1, y1) { return rect(s, w, h, x0, y0, x1, y1); }
 // somme sur [x0,x1) x [y0,y1), bornes tronquées à l'image
 function rect(s, w, h, x0, y0, x1, y1) {
   x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(w, x1); y1 = Math.min(h, y1);
@@ -167,7 +173,9 @@ export function layerColor(img, mask, bgs = null, neutral = false) {
   idx.forEach((p, k) => { if (lums[k] <= thr) { r += data[p * 4]; g += data[p * 4 + 1]; b += data[p * 4 + 2]; n++; } });
   if (neutral) { const l = Math.min(38, Math.max(0, (0.299 * r + 0.587 * g + 0.114 * b) / n)); return [l, l, Math.min(255, l + 2)].map(Math.round); }
   let [h, s, v] = rgbToHsv(r / n, g / n, b / n);
-  if (s > 60) { s = Math.max(s, 190); v = Math.min(Math.max(v, 190), 225); } else { s = Math.min(s, 40); v = Math.min(v, 38); }
+  if (s > 60) { s = Math.max(s, 190); v = Math.min(Math.max(v, 190), 225); }
+  else if (bgs) { s = 170; v = Math.min(Math.max(v, 110), 170); } // couche colorée mais encre pâle (vert, bleu fin) : teinte gardée, ton un peu plus sombre
+  else { s = Math.min(s, 40); v = Math.min(v, 38); }
   return hsvToRgb(h, s, v);
 }
 
@@ -291,26 +299,75 @@ export function drawingMask(ink, w, h, ignore = []) {
 }
 
 // ---------------------------------------------------------------- couches de couleur
-function hueClusters(hues, minPx = 120, gap = 22) {
+/**
+ * Teintes dominantes des pixels colorés (degrés). Histogramme à pas de 5°, lissé, circulaire : un pic = une couleur de stylo.
+ * Un seuil de densité (et non un écart entre teintes voisines) évite que quelques pixels de bruit entre deux couleurs
+ * (rouge et vert) ne les fondent en une seule. Deux pics à moins de 25° sont fusionnés ; un pic doit peser au moins minPx pixels.
+ */
+function hueClusters(hues, minPx = 120) {
+  const BINS = 72, W = 360 / BINS;
   if (hues.length < minPx) return [];
-  const h = Float64Array.from(hues, v => ((v % 360) + 360) % 360).sort();
-  const groups = [[h[0]]];
-  for (let i = 1; i < h.length; i++) { if (h[i] - h[i - 1] > gap) groups.push([]); groups[groups.length - 1].push(h[i]); }
-  if (groups.length > 1 && groups[0][0] + 360 - groups[groups.length - 1].at(-1) <= gap) {
-    const last = groups.pop(); groups[0] = last.map(v => v - 360).concat(groups[0]);
+  const cnt = new Float64Array(BINS);
+  for (const v of hues) cnt[Math.floor((((v % 360) + 360) % 360) / W) % BINS]++;
+  const K = [1, 2, 3, 2, 1], sm = new Float64Array(BINS);
+  for (let b = 0; b < BINS; b++) for (let k = -2; k <= 2; k++) sm[b] += (cnt[(b + k + BINS) % BINS] * K[k + 2]) / 9;
+  const thr = Math.max(12, 0.003 * hues.length);
+  const on = Array.from(sm, v => v >= thr);
+  if (on.every(Boolean)) return [];
+  let start = on.findIndex((v, b) => !v && on[(b + 1) % BINS]); // première bascule faux -> vrai
+  if (start < 0) return [];
+  start = (start + 1) % BINS;
+  const groups = [];
+  for (let n = 0; n < BINS; n++) {
+    const b = (start + n) % BINS;
+    if (!on[b]) continue;
+    const prev = groups[groups.length - 1];
+    if (prev && prev.last === (b - 1 + BINS) % BINS) { prev.bins.push(b); prev.last = b; } else groups.push({ bins: [b], last: b });
   }
-  return groups.filter(g => g.length >= minPx).map(g => ((g[Math.floor(g.length / 2)] % 360) + 360) % 360);
+  const out = groups.map(g => {
+    let mass = 0, x = 0, y = 0;
+    for (const b of g.bins) { mass += cnt[b]; const a = ((b + 0.5) * W * Math.PI) / 180; x += cnt[b] * Math.cos(a); y += cnt[b] * Math.sin(a); }
+    return { mass, hue: (((Math.atan2(y, x) * 180) / Math.PI) + 360) % 360 };
+  }).filter(g => g.mass >= minPx);
+  const dist = (a, b) => Math.abs((((a - b + 180) % 360) + 360) % 360 - 180);
+  out.sort((a, b) => b.mass - a.mass);
+  const merged = [];
+  for (const g of out) { const near = merged.find(m => dist(m.hue, g.hue) < 25); if (!near) merged.push({ ...g }); else near.mass += g.mass; }
+  return merged.map(g => g.hue);
 }
+// Seuils de chroma Lab (sur l'albédo : papier = blanc). Encre noire : moyenne locale ~2-4 ; stylo vert pâle : 5-8 ; stylo rouge : > 20.
+const CHROMA_LOCAL = 4.5, CHROMA_STRONG = 18, CLUSTER_CHROMA = 6.5;
 
 /** Sépare le dessin en couches par couleur de trait. Le noir/gris est la couche 0 ; chaque teinte distincte en ajoute une. */
 export function penLayers(img, shape) {
   const { data, width: w, height: h } = img, n = w * h;
   const bgs = [0, 1, 2].map(c => { const ch = new Uint8Array(n); for (let i = 0; i < n; i++) ch[i] = data[i * 4 + c]; return paperBackground(ch, w, h); });
-  const hue = new Float32Array(n), chromatic = new Uint8Array(n), hues = [];
-  for (let i = 0; i < n; i++) {
+  // Couleur de chaque pixel d'encre sur l'albédo (a,b de Lab), puis MOYENNE LOCALE : un stylo vert ou bleu fin et pâle a des
+  // pixels isolés quasi neutres (JPEG, bords fondus dans le papier) mais une teinte moyenne stable, alors que l'encre noire
+  // reste proche de zéro. On décide donc sur la moyenne d'un voisinage 13x13 (ou sur un pixel franchement coloré).
+  const A = new Float64Array(n), B = new Float64Array(n), darkA = [], darkB = [];
+  for (let i = 0; i < n; i++) if (shape[i]) {
+    const rgb = [0, 1, 2].map(c => Math.min(255, (data[i * 4 + c] * 255) / Math.max(bgs[c][i], 1)));
+    const ab = labAB(...rgb); A[i] = ab[0]; B[i] = ab[1];
+    if (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2] < 110 && Math.hypot(ab[0], ab[1]) < 12) { darkA.push(ab[0]); darkB.push(ab[1]); }
+  }
+  // « noir » de CETTE photo : l'encre noire n'est jamais parfaitement neutre (lumière chaude, encre brunâtre). La couleur d'un trait se mesure
+  // par rapport à ce noir-là : médiane des pixels sombres peu colorés (0,0 s'il y en a trop peu).
+  const med = v => { const s = Float64Array.from(v).sort(); return s.length ? s[s.length >> 1] : 0; };
+  const [a0, b0] = darkA.length >= 300 ? [med(darkA), med(darkB)] : [0, 0];
+  const sCnt = sat(shape, w, h), sA = satF(A, w, h), sB = satF(B, w, h);
+  const hue = new Float32Array(n), dist = new Float32Array(n), chromatic = new Uint8Array(n), hues = [], R = 6;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x;
     if (!shape[i]) continue;
-    const [a, b] = labAB(...[0, 1, 2].map(c => Math.min(255, (data[i * 4 + c] * 255) / Math.max(bgs[c][i], 1))));
-    if (Math.hypot(a, b) > 18) { chromatic[i] = 1; hue[i] = (Math.atan2(b, a) * 180) / Math.PI; hues.push(hue[i]); }
+    const c = rect(sCnt, w, h, x - R, y - R, x + R + 1, y + R + 1);
+    const ma = rectF(sA, w, h, x - R, y - R, x + R + 1, y + R + 1) / c, mb = rectF(sB, w, h, x - R, y - R, x + R + 1, y + R + 1) / c;
+    const local = Math.hypot(ma - a0, mb - b0), own = Math.hypot(A[i] - a0, B[i] - b0);
+    if (local > CHROMA_LOCAL || own > CHROMA_STRONG) {
+      chromatic[i] = 1; dist[i] = Math.max(local, own);
+      hue[i] = local > CHROMA_LOCAL ? (Math.atan2(mb - b0, ma - a0) * 180) / Math.PI : (Math.atan2(B[i] - b0, A[i] - a0) * 180) / Math.PI;
+      hues.push(hue[i]);
+    }
   }
   const centers = hueClusters(hues), K = 1 + centers.length;
   let cls = new Uint8Array(n);
@@ -327,7 +384,7 @@ export function penLayers(img, shape) {
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       if (!shape[y * w + x]) continue;
       let best = 0, bv = -1;
-      for (let k = 0; k < K; k++) { const v = rect(sums[k], w, h, x - 4, y - 4, x + 5, y + 5); if (v > bv) { bv = v; best = k; } }
+      for (let k = 0; k < K; k++) { const v = rect(sums[k], w, h, x - 4, y - 4, x + 5, y + 5) * (k ? 2 : 1); if (v > bv) { bv = v; best = k; } } // une couleur pèse double : l'encre pâle perd sinon contre le neutre
       voted[y * w + x] = best;
     }
     cls = voted;
@@ -336,15 +393,23 @@ export function penLayers(img, shape) {
       if (!s || s.area >= 500) return;
       const cnt = new Array(K).fill(0);
       for (let y = s.y0; y <= s.y1; y++) for (let x = s.x0; x <= s.x1; x++) if (labels[y * w + x] === id) cnt[cls[y * w + x]]++;
-      const win = cnt.indexOf(Math.max(...cnt));
+      const wc = cnt.map((v, k) => v * (k ? 2 : 1)), win = wc.indexOf(Math.max(...wc));
       for (let y = s.y0; y <= s.y1; y++) for (let x = s.x0; x <= s.x1; x++) if (labels[y * w + x] === id) cls[y * w + x] = win;
     });
   }
+  // une « couleur » dont les pixels s'écartent à peine du noir (reflet sur le bord d'un trait, dominante locale) n'est pas un stylo
+  const sD = new Float64Array(K), cD = new Float64Array(K);
+  for (let i = 0; i < n; i++) if (shape[i]) { sD[cls[i]] += dist[i]; cD[cls[i]]++; }
+  const weak = Array.from({ length: K }, (_, k) => k > 0 && cD[k] > 0 && sD[k] / cD[k] < CLUSTER_CHROMA);
+  if (weak.some(Boolean)) for (let i = 0; i < n; i++) if (shape[i] && weak[cls[i]]) cls[i] = 0;
   const layers = [];
   for (let k = 0; k < K; k++) {
     const mask = new Uint8Array(n); let cnt = 0;
     for (let i = 0; i < n; i++) if (shape[i] && cls[i] === k) { mask[i] = 1; cnt++; }
-    if (cnt >= 40) layers.push({ mask, color: layerColor(img, mask, bgs, k === 0), pixels: cnt });
+    if (cnt >= 40) {
+      let sum = 0; for (let i = 0; i < n; i++) if (mask[i]) sum += dist[i];
+      layers.push({ mask, color: layerColor(img, mask, bgs, k === 0), pixels: cnt, chroma: k === 0 ? 0 : sum / cnt });
+    }
   }
   return layers;
 }
@@ -462,5 +527,5 @@ export function vectorizeFigure(img, labels = [], ignore = [], figBox = null) {
   const parts = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vx0} ${vy0} ${vw} ${vh}" width="${vw}" height="${vh}"><rect x="${vx0}" y="${vy0}" width="${vw}" height="${vh}" fill="#fff"/>`];
   for (const L of layers) parts.push(`<path fill="${hex(L.color)}" fill-rule="evenodd" d="${maskToPath(L.mask, w, h)}"/>`);
   parts.push("</svg>");
-  return { svg: parts.join("\n"), layers: layers.map(L => ({ color: L.color, pixels: L.pixels })), width: vw, height: vh, view: [vx0, vy0, vw, vh] };
+  return { svg: parts.join("\n"), layers: layers.map(L => ({ color: L.color, pixels: L.pixels, chroma: L.chroma })), width: vw, height: vh, view: [vx0, vy0, vw, vh] };
 }

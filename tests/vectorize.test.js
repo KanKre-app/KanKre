@@ -117,14 +117,34 @@ describe("dessin seul et couches de couleur", () => {
 
 describe("lumière chaude", () => {
   it("l'encre noire reste noire quand la photo est teintée (papier jaune), au lieu de devenir ocre", () => {
-    const W = 320, H = 200, img = page(W, H);
-    for (let i = 0; i < W * H; i++) { img.data[i * 4] = Math.min(255, img.data[i * 4] * 1.0); img.data[i * 4 + 2] = img.data[i * 4 + 2] * 0.62; } // dominante chaude
-    line(img, 20, 30, 250, 30, [80, 70, 48], 2); line(img, 20, 90, 250, 150, [80, 70, 48], 2); ring(img, 200, 120, 30, [80, 70, 48], 2); // encre = papier x 0,35
+    const W = 320, H = 200, img = page(W, H), ink = [30, 30, 30];
+    line(img, 20, 30, 250, 30, ink, 2); line(img, 20, 90, 250, 150, ink, 2); ring(img, 200, 120, 30, ink, 2); // encre noire
+    for (let i = 0; i < W * H; i++) { img.data[i * 4 + 2] = img.data[i * 4 + 2] * 0.62; img.data[i * 4 + 1] = img.data[i * 4 + 1] * 0.9; } // dominante chaude sur toute la photo (papier ET encre)
     const m = drawingMask(extractInk(img), W, H), layers = penLayers(img, m);
     expect(layers.length).toBe(1);
     const [r, g, b] = layers[0].color;
     expect(Math.max(r, g, b)).toBeLessThan(50);
     expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThan(10);
+  });
+});
+
+describe("encre pâle (vert fin, bleu clair)", () => {
+  it("un stylo vert pâle devient une couche verte, sans transformer le noir ni inventer de couleur", () => {
+    const W = 360, H = 220, img = page(W, H);
+    line(img, 20, 30, 320, 30, [30, 30, 32], 2); ring(img, 90, 120, 40, [30, 30, 32], 2);            // noir
+    line(img, 20, 200, 330, 130, [175, 198, 186], 2); ring(img, 250, 100, 35, [175, 198, 186], 2);    // vert pâle, fin
+    line(img, 20, 70, 330, 75, [200, 40, 70], 2);                                                       // rouge
+    const layers = penLayers(img, drawingMask(extractInk(img), W, H));
+    expect(layers.length).toBe(3);
+    const hues = layers.slice(1).map(l => rgbToHsv(...l.color)[0]).sort((a, b) => a - b);
+    expect(hues.some(h => h > 100 && h < 200)).toBe(true); // vert / vert-bleu
+    expect(rgbToHsv(...layers[0].color)[1]).toBeLessThan(60);
+  });
+  it("sans encre colorée, aucune couche de couleur n'est inventée (reflets, dominantes locales)", () => {
+    const W = 360, H = 220, img = page(W, H);
+    line(img, 20, 30, 320, 30, [30, 30, 32], 3); ring(img, 90, 120, 40, [30, 30, 32], 3); line(img, 120, 200, 330, 130, [28, 30, 31], 3);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W / 3; x++) { const i = (y * W + x) * 4; img.data[i + 2] = Math.min(255, img.data[i + 2] * 1.04); img.data[i] *= 0.985; } // léger reflet bleuté à gauche
+    expect(penLayers(img, drawingMask(extractInk(img), W, H)).length).toBe(1);
   });
 });
 
