@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { describe, it, expect, beforeEach } from "vitest";
 import { IDBFactory } from "fake-indexeddb";
-import { openLibrary, NOTE_TYPES } from "../src/library.js";
+import { openLibrary, NOTE_TYPES, suggestTitle } from "../src/library.js";
 
 let lib;
 beforeEach(async () => { lib = await openLibrary(new IDBFactory()); });
@@ -97,4 +97,15 @@ describe("bibliothèque : matières > chapitres > notes", () => {
     const l2 = await openLibrary(f);
     expect((await l2.tree())[0].chapters[0].name).toBe("C");
   });
+});
+describe("suggestTitle", () => {
+  it("prend le premier titre Markdown, sans la mise en forme", () => {
+    expect(suggestTitle("intro\n\n## Chapter 8: *Premixed* Flames\ntexte")).toBe("Chapter 8: Premixed Flames");
+    expect(suggestTitle("**Definition:**\n\nblabla")).toBe("Definition:");
+  });
+  it("sinon, une date lisible", () => {
+    expect(suggestTitle("juste du texte", new Date(2026, 11, 4))).toBe("Page du 04/12/2026");
+    expect(suggestTitle("", new Date(2026, 0, 9))).toBe("Page du 09/01/2026");
+  });
+  it("borne la longueur", () => { expect(suggestTitle("# " + "a".repeat(300)).length).toBe(120); });
 });

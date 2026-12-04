@@ -229,6 +229,48 @@ try {
   const imgOk = await page.evaluate(() => { const i = document.getElementById("result-img"); return i.complete && i.naturalWidth > 500; });
   check(imgOk, "onglet Image : page recadrée disponible");
 
+  // T9 : enregistrer dans la bibliothèque, retrouver après rechargement, modifier (enregistrement auto), supprimer
+  page.on("dialog", d => d.accept());
+  const mdBefore = await page.$eval("#md", el => el.value);
+  await page.click("#res-save");
+  await page.waitForSelector("#save-dlg[open]");
+  const dlg0 = await page.evaluate(() => ({ title: document.getElementById("sv-title").value, newSubjVisible: !document.getElementById("sv-new-subject").hidden }));
+  check(dlg0.title.length > 0 && dlg0.newSubjVisible, `T9 : boîte Enregistrer ouverte, titre proposé (« ${dlg0.title.slice(0, 30)} »), création de matière proposée`);
+  await page.type("#sv-new-subject", "Combustion <b>test</b>");
+  await page.type("#sv-new-chapter", "Chapitre 8");
+  await page.click('input[name="sv-type"][value="exercise"]');
+  await page.click("#sv-ok");
+  await page.waitForFunction(() => document.getElementById("res-save").textContent.includes("Enregistré"));
+  check(true, "T9 : note enregistrée (bouton « Enregistré ✓ »)");
+  await page.click("#res-new");
+  await page.waitForSelector(".lib-subject .lib-name");
+  const lib1 = await page.evaluate(() => ({
+    subject: document.querySelector(".lib-subject .lib-name")?.textContent, bold: !!document.querySelector("#library b"),
+    chapter: document.querySelector(".lib-list .lib-name")?.textContent, tag: document.querySelector(".lib-note .tag")?.textContent,
+  }));
+  check(lib1.subject === "Combustion <b>test</b>" && !lib1.bold, "T9 : le nom de matière est affiché comme texte (rien d'interprété comme HTML)");
+  check(lib1.chapter === "Chapitre 8" && lib1.tag === "Exercice", `T9 : chapitre « ${lib1.chapter} » et type « ${lib1.tag} » affichés dans l'arborescence`);
+  await page.reload({ waitUntil: "networkidle0" });
+  await page.waitForSelector(".lib-open");
+  await page.evaluate(() => document.querySelectorAll("#library details").forEach(d => { d.open = true; }));
+  await page.click(".lib-open");
+  await page.waitForFunction(() => !document.getElementById("screen-result").hidden && document.querySelector("#tab-note figure.figure img"), { timeout: 20000 });
+  const back = await page.evaluate(() => ({ md: document.getElementById("md").value, save: document.getElementById("res-save").textContent, figs: document.querySelectorAll("#tab-note figure.figure").length }));
+  check(back.md === mdBefore && back.figs >= 1, `T9 : après rechargement, la note rouverte retrouve son texte et ses schémas (${back.figs})`);
+  check(/Enregistré/.test(back.save), "T9 : la note rouverte est marquée comme enregistrée");
+  await page.$eval("#md", el => { el.value = el.value + "\n\nAJOUT-T9"; el.dispatchEvent(new Event("input", { bubbles: true })); });
+  await page.waitForFunction(() => new Promise(res => { const r = indexedDB.open("kankre"); r.onsuccess = () => { const q = r.result.transaction("notes").objectStore("notes").getAll(); q.onsuccess = () => { r.result.close(); res(q.result.some(n => n.markdown.includes("AJOUT-T9"))); }; }; }), { timeout: 8000, polling: 300 });
+  await page.reload({ waitUntil: "networkidle0" });
+  await page.waitForSelector(".lib-open");
+  await page.evaluate(() => document.querySelectorAll("#library details").forEach(d => { d.open = true; }));
+  await page.click(".lib-open");
+  await page.waitForFunction(() => !document.getElementById("screen-result").hidden);
+  check((await page.$eval("#md", el => el.value)).includes("AJOUT-T9"), "T9 : une modification du texte est enregistrée automatiquement");
+  await page.click("#res-new");
+  await page.waitForSelector('button[aria-label^="Supprimer la matière"]');
+  await page.evaluate(() => document.querySelector('button[aria-label^="Supprimer la matière"]').click());
+  await page.waitForFunction(() => !document.querySelector(".lib-subject"));
+  check(true, "T9 : suppression d'une matière (avec confirmation) : l'arborescence est vide");
   // T1 : la clé saisie est enregistrée tout de suite et survit à un rechargement
   await page.click("#btn-settings");
   await page.$eval("#set-key", el => { el.value = ""; });

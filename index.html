@@ -28,6 +28,8 @@
       <input id="file" type="file" accept="image/*" hidden>
     </label>
     <p id="home-msg" class="msg"></p>
+    <h2 class="lib-title">Mes cours</h2>
+    <div id="library"></div>
   </section>
 
   <!-- Recadrage -->
@@ -54,12 +56,37 @@
     <div id="tab-md" class="tabpane" hidden><textarea id="md" spellcheck="false"></textarea></div>
     <p id="result-msg" class="msg"></p>
     <div class="bar">
-      <button id="res-new">Nouvelle page</button>
+      <button id="res-new">Accueil</button>
+      <button id="res-save" class="primary">Enregistrer</button>
       <button id="res-retry">Retranscrire</button>
       <button id="res-copy">Copier le Markdown</button>
     </div>
   </section>
 </main>
+
+<dialog id="save-dlg">
+  <form method="dialog">
+    <h2>Enregistrer la note</h2>
+    <label>Matière
+      <select id="sv-subject"></select>
+      <input id="sv-new-subject" type="text" maxlength="120" placeholder="Nom de la nouvelle matière" hidden>
+    </label>
+    <label>Chapitre
+      <select id="sv-chapter"></select>
+      <input id="sv-new-chapter" type="text" maxlength="120" placeholder="Nom du nouveau chapitre" hidden>
+    </label>
+    <fieldset>
+      <legend>Type</legend>
+      <label class="inline"><input type="radio" name="sv-type" value="course" checked> Cours</label>
+      <label class="inline"><input type="radio" name="sv-type" value="exercise"> Exercice</label>
+    </fieldset>
+    <label>Titre
+      <input id="sv-title" type="text" maxlength="120">
+    </label>
+    <p id="sv-msg" class="msg"></p>
+    <div class="bar"><button id="sv-cancel" value="cancel">Annuler</button><button id="sv-ok" class="primary" value="ok">Enregistrer</button></div>
+  </form>
+</dialog>
 
 <dialog id="settings">
   <form method="dialog">

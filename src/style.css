@@ -42,3 +42,24 @@ textarea#md { width:100%; min-height:60vh; font:13px/1.45 ui-monospace, Menlo, m
 dialog { border:1px solid var(--line); border-radius:14px; width:min(92vw, 28rem); }
 dialog label { display:block; margin:.7rem 0 .2rem; font-weight:600; }
 dialog input, dialog select { width:100%; font:inherit; padding:.5rem; }
+
+/* bibliothèque */
+.lib-title { margin:1.4rem 0 .4rem; font-size:1.05rem; }
+.lib-subject, #library > .lib-add { margin:.3rem 0; }
+.lib-subject > details, .lib-list > li > details { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:.2rem .6rem; }
+.lib-list { list-style:none; margin:.2rem 0 .4rem; padding-left:.4rem; }
+.lib-list > li { margin:.25rem 0; }
+summary { display:flex; align-items:center; gap:.4rem; cursor:pointer; padding:.35rem 0; }
+.lib-name { flex:1; font-weight:600; }
+.count { color:var(--muted); font-weight:400; }
+button.mini { padding:.15rem .5rem; min-width:2.2rem; min-height:2.2rem; }
+.lib-note { display:flex; align-items:center; gap:.4rem; }
+.lib-open { flex:1; text-align:left; border:0; background:none; padding:.4rem .2rem; text-decoration:underline; }
+.tag { font-size:.7rem; border:1px solid var(--line); border-radius:99px; padding:0 .5rem; color:var(--muted); }
+.tag.exercise { color:var(--accent); border-color:var(--accent); }
+.lib-add { width:100%; }
+dialog#save-dlg label { display:block; margin:.6rem 0; }
+dialog#save-dlg select, dialog#save-dlg input[type=text] { display:block; width:100%; margin-top:.2rem; font:inherit; padding:.5rem; }
+dialog#save-dlg fieldset { border:1px solid var(--line); border-radius:10px; margin:.6rem 0; }
+dialog#save-dlg label.inline { display:inline-block; margin-right:1rem; }
+dialog input[type=radio] { width:auto; }

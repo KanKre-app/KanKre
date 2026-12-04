@@ -7,6 +7,8 @@ import { cloudEngine, listModels, pickDefaultModel } from "./gemini.js";
 import { TRANSCRIPTION_PROMPT } from "./prompt.js";
 import { createSettings, requestPersistentStorage } from "./settings.js";
 import { nearestCorner, moveCorner } from "./crop-logic.js";
+import { openLibrary } from "./library.js";
+import { createLibraryUI } from "./library-ui.js";
 
 const $ = id => document.getElementById(id);
 const WORK_MAX = 3000;   // résolution de travail pour le recadrage (l'original reste intact)
@@ -34,6 +36,7 @@ let work = null;      // canvas de travail (<= WORK_MAX)
 let corners = [];     // [TL,TR,BR,BL] en pixels du canvas de travail
 let cropped = null;   // Blob JPEG recadré
 let croppedUrl = null;
+let noteId = null;    // id de la note enregistrée correspondant à la page affichée (null = pas encore enregistrée)
 
 async function loadWorkingCanvas(file) {
   const url = URL.createObjectURL(file);
@@ -174,6 +177,7 @@ $("crop-ok").onclick = async () => {
   c.width = w; c.height = h;
   c.getContext("2d").putImageData(new ImageData(out.data, w, h), 0, 0);
   cropped = await new Promise(res => c.toBlob(res, "image/jpeg", 0.88));
+  noteId = null; setSaveState();
   if (croppedUrl) URL.revokeObjectURL(croppedUrl);
   croppedUrl = URL.createObjectURL(cropped);
   $("result-img").src = croppedUrl;
@@ -194,6 +198,7 @@ async function transcribe(isRetry = false) {
   try {
     const r = await engine().transcribe({ image: cropped, prompt: TRANSCRIPTION_PROMPT, settings });
     $("md").value = r.text;
+    if (noteId) autosave();
     const { unreadable } = await renderNote();
     // Le modèle écrit parfois un schéma au mauvais format : un seul nouvel essai automatique (coûte une requête).
     if (unreadable && !isRetry) {
@@ -218,7 +223,7 @@ async function renderNote() {
 }
 
 let renderTimer;
-$("md").addEventListener("input", () => { clearTimeout(renderTimer); renderTimer = setTimeout(renderNote, 400); });
+$("md").addEventListener("input", () => { clearTimeout(renderTimer); renderTimer = setTimeout(renderNote, 400); if (noteId) autosave(); });
 
 function showTab(name) {
   document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
@@ -226,7 +231,7 @@ function showTab(name) {
 }
 document.querySelectorAll(".tabs button").forEach(b => { b.onclick = () => showTab(b.dataset.tab); });
 
-$("res-new").onclick = () => { original = work = cropped = null; show("home"); };
+$("res-new").onclick = () => { original = work = cropped = null; noteId = null; show("home"); libUI?.refresh(); };
 $("res-retry").onclick = () => transcribe();
 $("res-copy").onclick = async () => {
   try { await navigator.clipboard.writeText($("md").value); $("result-msg").textContent = "Markdown copié."; }
@@ -272,3 +277,40 @@ $("set-load").onclick = async () => {
 refreshBadge();
 show("home");
 if (!store.hasKey()) $("home-msg").textContent = "Pour commencer : ouvre ⚙︎ et colle ta clé API Gemini (une seule fois, elle reste sur cet appareil).";
+
+// ---------- bibliothèque (matières > chapitres > notes), enregistrée sur l'appareil ----------
+let lib = null, libUI = null, saveTimer;
+const setSaveState = () => { $("res-save").textContent = noteId ? "Enregistré ✓" : "Enregistrer"; $("res-save").disabled = !!noteId; };
+function autosave() { // le texte modifié (à la main ou retranscrit) est réenregistré tout seul dans la note
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => lib.updateNote(noteId, { markdown: $("md").value }).catch(e => { $("result-msg").className = "msg err"; $("result-msg").textContent = `Enregistrement impossible : ${e.message}`; }), 600);
+}
+async function openNote(id) {
+  const n = await lib.getNote(id);
+  if (!n) throw new Error("Note introuvable.");
+  noteId = id; original = n.original; work = null; cropped = n.cropped;
+  if (croppedUrl) URL.revokeObjectURL(croppedUrl);
+  croppedUrl = URL.createObjectURL(cropped);
+  $("result-img").src = croppedUrl;
+  $("md").value = n.markdown;
+  $("result-msg").className = "msg"; $("result-msg").textContent = "";
+  showTab("note"); show("result"); setSaveState();
+  await renderNote();
+}
+$("res-save").onclick = async () => {
+  if (!lib || !cropped) return;
+  const where = await libUI.askWhere($("save-dlg"), $("md").value);
+  if (!where) return;
+  try {
+    noteId = await lib.addNote({ ...where, markdown: $("md").value, original, cropped });
+    $("result-msg").className = "msg"; $("result-msg").textContent = "Note enregistrée sur cet appareil.";
+    setSaveState();
+  } catch (e) { $("result-msg").className = "msg err"; $("result-msg").textContent = e.message; }
+};
+(async () => {
+  try {
+    lib = await openLibrary();
+    libUI = createLibraryUI({ lib, root: $("library"), onOpen: openNote, onError: m => { $("home-msg").className = "msg err"; $("home-msg").textContent = m; } });
+    await libUI.refresh();
+  } catch (e) { $("library").textContent = `Bibliothèque indisponible : ${e.message}`; $("res-save").hidden = true; }
+})();

@@ -23,6 +23,7 @@ export async function openLibrary(factory = globalThis.indexedDB, name = "kankre
       d.createObjectStore("subjects", { keyPath: "id" });
       d.createObjectStore("chapters", { keyPath: "id" }).createIndex("subjectId", "subjectId");
       d.createObjectStore("notes", { keyPath: "id" }).createIndex("chapterId", "chapterId");
+      d.createObjectStore("photos", { keyPath: "id" }); // photos à part : modifier le texte ne réécrit pas les images
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -47,15 +48,19 @@ export async function openLibrary(factory = globalThis.indexedDB, name = "kankre
   async function addNote({ chapterId, title, type, markdown, original, cropped }) {
     const t = cleanName(title);
     if (!NOTE_TYPES.includes(type)) throw new Error("Type de note inconnu.");
-    return run(["chapters", "notes"], "readwrite", async tx => {
+    return run(["chapters", "notes", "photos"], "readwrite", async tx => {
       if (!(await wrap(tx.objectStore("chapters").get(chapterId)))) throw new Error("Chapitre introuvable.");
-      const now = Date.now(), rec = { id: newId(), chapterId, title: t, type, markdown: String(markdown ?? ""), original, cropped, created: now, updated: now };
+      const now = Date.now(), rec = { id: newId(), chapterId, title: t, type, markdown: String(markdown ?? ""), created: now, updated: now };
       await wrap(tx.objectStore("notes").add(rec));
+      await wrap(tx.objectStore("photos").add({ id: rec.id, original, cropped }));
       return rec.id;
     });
   }
   async function getNote(id) {
-    return (await run(["notes"], "readonly", tx => wrap(tx.objectStore("notes").get(id)))) ?? null;
+    return run(["notes", "photos"], "readonly", async tx => {
+      const rec = await wrap(tx.objectStore("notes").get(id));
+      return rec ? { ...rec, ...(await wrap(tx.objectStore("photos").get(id))), id } : null;
+    });
   }
   async function updateNote(id, patch) {
     return run(["chapters", "notes"], "readwrite", async tx => {
@@ -85,12 +90,11 @@ export async function openLibrary(factory = globalThis.indexedDB, name = "kankre
   }
   async function remove(kind, id) {
     if (!STORE[kind]) throw new Error("Type d'élément inconnu.");
-    await run(["subjects", "chapters", "notes"], "readwrite", async tx => {
-      const delNotesOf = async chapterId => {
-        for (const key of await wrap(tx.objectStore("notes").index("chapterId").getAllKeys(chapterId))) await wrap(tx.objectStore("notes").delete(key));
-      };
+    await run(["subjects", "chapters", "notes", "photos"], "readwrite", async tx => {
+      const delNote = async key => { await wrap(tx.objectStore("notes").delete(key)); await wrap(tx.objectStore("photos").delete(key)); };
+      const delNotesOf = async chapterId => { for (const key of await wrap(tx.objectStore("notes").index("chapterId").getAllKeys(chapterId))) await delNote(key); };
       const delChapter = async chapterId => { await delNotesOf(chapterId); await wrap(tx.objectStore("chapters").delete(chapterId)); };
-      if (kind === "note") await wrap(tx.objectStore("notes").delete(id));
+      if (kind === "note") await delNote(id);
       else if (kind === "chapter") await delChapter(id);
       else {
         for (const key of await wrap(tx.objectStore("chapters").index("subjectId").getAllKeys(id))) await delChapter(key);
@@ -112,4 +116,12 @@ export async function openLibrary(factory = globalThis.indexedDB, name = "kankre
     });
   }
   return { addSubject, addChapter, addNote, getNote, updateNote, rename, remove, tree, close: () => db.close() };
+}
+/** Titre proposé pour une note : premier titre Markdown du texte, sinon « Page du jj/mm/aaaa ». */
+export function suggestTitle(markdown, now = new Date()) {
+  const m = /^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$/m.exec(String(markdown ?? "")) || /^\s*\*\*(.+?)\*\*\s*$/m.exec(String(markdown ?? ""));
+  const t = m ? m[1].replace(/[*_`$\\]/g, "").trim() : "";
+  if (t) return t.slice(0, MAX_NAME);
+  const d = now;
+  return `Page du ${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
 }
